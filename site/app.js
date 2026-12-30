@@ -42,7 +42,7 @@ async function judge(changed) {
   if (mine !== run) return;
   const outcome = found?.outcome ?? 'unresolved';
   $('outcome').textContent = found ? outcome[0].toUpperCase() + outcome.slice(1) : 'Unreadable';
-  $('outcome').className = outcome;
+  $('outcome').className = `stamp ${outcome}`;
   $('plain').textContent = problem ?? (inWords(found, storyNow(), changed) || `The verifier says: ${found.reason}.`);
   const again = document.createElement('b');
   again.className = outcome;

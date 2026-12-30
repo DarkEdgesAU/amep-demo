@@ -5,9 +5,12 @@ A page about one question: a CFO lets an agent pay suppliers and takes it back a
 You move the times. Your browser signs each party's records with new keys, checks them, and shows the verdict. There is no server, and nothing is sent anywhere.
 
 ```
-node --test test/*.test.mjs                    # the six cases, and that the verifier is unchanged
+node --test test/*.test.mjs                    # every case, and that nothing of AMEP's was changed
 node serve.mjs                                 # then open http://localhost:8080
 ```
+
+Below it are 26 cases from the AMEP project's own examples: a coding agent, a hospital order, a tool that changed after its review, and payments per request. Their packets and keys are in
+`site/amep/examples/`, unchanged, from `interop/` at v0.3.10. The words about them, in `site/examples.js`, are this page's. The tests check that each still gives the verdict that AMEP publishes for it.
 
 The records and the verifier are the [Agentic Mandate Evidence Protocol (AMEP)](https://github.com/stafordtituss/amep) by Staford Titus Selvaraj. `site/amep/` has `core.mjs` and `sdk.mjs` from
 `@stafordtituss/amep` 0.3.10, unchanged, with their `LICENSE.txt` (Apache-2.0) and `NOTICE.txt`. This is an independent demonstration, and isn't certified or endorsed by the AMEP project.

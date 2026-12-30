@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { EXAMPLES, RECORDS } from '../site/examples.js';
 import { CASES, check, makeKeys, makePacket } from '../site/evidence.js';
 
 const keys = await makeKeys();
@@ -28,7 +29,20 @@ test('a changed record no longer counts, whichever it is', async () => {
 test('somebody else\'s keys prove nothing', async () => {
   assert.notEqual(await found(await packetOf(CASES[0].story), (await makeKeys()).published), 'preserved');
 });
-test('the verifier is the published one, unchanged (@stafordtituss/amep 0.3.10)', () => {
+const read = (file) => JSON.parse(readFileSync(new URL(`../site/amep/examples/${file}.json`, import.meta.url), 'utf8'));
+for (const { id, signers, cases } of EXAMPLES) {
+  const published = read(`${id}/keys`);
+  for (const { file, name, expect } of cases) test(`${id}: ${name}`, async () => {
+    const example = read(`${id}/${file}`);
+    assert.equal(await found(example, published), expect);
+    // Everything that is signed can be named on the page.
+    for (const [kind, records] of Object.entries(example)) if (Array.isArray(records)) for (const record of records) if (record.proof) assert.ok(RECORDS[kind] && signers[record.proof.kid], `${kind} ${record.proof.kid}`);
+    if (expect !== 'preserved') return;
+    example.mandates[0].principal += '-changed';
+    assert.notEqual(await found(example, published), 'preserved');
+  });
+}
+test('the verifier and the examples are the published ones, unchanged (@stafordtituss/amep 0.3.10)', () => {
   const hashes = JSON.parse(readFileSync(new URL('./amep-0.3.10.json', import.meta.url), 'utf8'));
   for (const [file, hash] of Object.entries(hashes)) assert.equal(createHash('sha256').update(readFileSync(new URL(`../site/amep/${file}`, import.meta.url))).digest('hex'), hash, file);
 });

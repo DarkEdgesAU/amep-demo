@@ -1,6 +1,6 @@
 name: pages
 
-# Publishes site/ as it is, after checking that the six cases still give their verdicts.
+# Publishes site/ as it is, after checking that every case still gives its verdict.
 on:
   push:
     branches: [main]

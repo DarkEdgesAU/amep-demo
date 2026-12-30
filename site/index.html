@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
 <title>Was the agent still allowed to pay?</title>
 <meta name="description" content="A CFO lets an agent pay suppliers, then takes it back. Move the times and see what signed records can prove.">
 <link rel="icon" href="data:,">
@@ -24,12 +24,12 @@
     <div class="lane"><label for="paid">The money leaves</label><output for="paid"></output><input type="range" id="paid" min="0" max="600" step="5"></div>
     <div id="hours" aria-hidden="true"><span>10:00</span><span>10:02</span><span>10:04</span><span>10:06</span><span>10:08</span><span>10:10</span></div>
   </div>
-  <div id="verdict" role="status"><strong id="outcome">Checking</strong><p id="plain"></p></div>
+  <div id="verdict" role="status"><strong id="outcome" class="stamp">Checking</strong><p id="plain"></p></div>
 </section>
 
 <section id="cases" aria-labelledby="cases-title">
   <h2 id="cases-title">Six evenings</h2>
-  <div id="buttons"></div>
+  <div id="buttons" class="choices"></div>
 </section>
 
 <section aria-labelledby="change-title">
@@ -54,17 +54,40 @@
 <section aria-labelledby="records-title">
   <h2 id="records-title">The records</h2>
   <p>This is what an auditor would get. Change anything in it, such as a time or a name, and the signature under that record no longer fits.</p>
-  <ul id="records"></ul>
+  <ul id="records" class="records"></ul>
   <label for="packet">The packet, as JSON</label>
   <textarea id="packet" spellcheck="false" rows="18"></textarea>
   <p class="actions"><button type="button" id="restore">Put the records back</button><button type="button" id="save">Download the packet and keys</button></p>
-  <p id="words" role="status"></p>
+  <p id="words" class="words" role="status"></p>
+</section>
+
+<section aria-labelledby="examples-title">
+  <h2 id="examples-title">The same check on other agents</h2>
+  <p>These examples come from the AMEP project. Their records were signed there, with test keys, and your browser checks them here. What the agent did is different each time. The questions are the same: who allowed it,
+  what happened, and who says so?</p>
+  <div id="stories" class="choices" role="group" aria-label="Example"></div>
+  <h3 id="story-title"></h3>
+  <p id="story-about"></p>
+  <div id="example">
+    <div id="example-cases" role="group" aria-labelledby="story-title"></div>
+    <div id="example-verdict">
+      <div role="status"><strong id="example-outcome" class="stamp">Checking</strong><p id="example-plain"></p><p id="example-words" class="words"></p></div>
+      <ul id="example-records" class="records"></ul>
+    </div>
+  </div>
+  <details>
+    <summary>See and change these records</summary>
+    <label for="example-packet">The packet, as JSON</label>
+    <textarea id="example-packet" spellcheck="false" rows="18"></textarea>
+    <p class="actions"><button type="button" id="example-restore">Put the records back</button></p>
+  </details>
+  <p id="example-source"></p>
 </section>
 
 <section aria-labelledby="how-title">
   <h2 id="how-title">How it works</h2>
   <dl>
-    <dt>Preserved</dt><dd>The records show that the payment stayed within what Dana allowed.</dd>
+    <dt>Preserved</dt><dd>The records show that what happened stayed within what was allowed.</dd>
     <dt>Violated</dt><dd>They show that it didn't, and which rule it broke.</dd>
     <dt>Unresolved</dt><dd>They don't show either. That isn't a pass. Dana's approval names an address where its status can be asked for, so a withdrawal that is left out leaves a gap that can be seen.</dd>
   </dl>
@@ -74,12 +97,13 @@
 </main>
 
 <footer>
-  <p>Dana, the company and the bank are made up, and no money moves. Your browser makes the keys, signs the records and checks them. Nothing you do here is sent anywhere.</p>
+  <p>Dana, the company and the bank are made up, and so are the people and systems in the other examples. No money moves. Your browser makes the keys for the payment, signs its records, and checks everything itself. Nothing you do here is sent anywhere.</p>
   <p>The records and the check follow the <a href="https://github.com/stafordtituss/amep">Agentic Mandate Evidence Protocol (AMEP)</a> by Staford Titus Selvaraj. This page uses the published package
-  <code>@stafordtituss/amep</code> 0.3.10, unchanged, under the <a href="amep/LICENSE.txt">Apache License 2.0</a> (<a href="amep/NOTICE.txt">NOTICE</a>). It is an independent demonstration, and isn't certified or endorsed by the AMEP project.</p>
+  <code>@stafordtituss/amep</code> 0.3.10 and examples from the same version, unchanged, under the <a href="amep/LICENSE.txt">Apache License 2.0</a> (<a href="amep/NOTICE.txt">NOTICE</a>). It is an independent demonstration, and isn't certified or endorsed by the AMEP project.</p>
   <p>The question comes from a <a href="https://github.com/openid/authzen/issues/746">discussion in the OpenID AuthZEN working group</a>.</p>
 </footer>
 <noscript><p>This page checks signatures in your browser, so it needs JavaScript.</p></noscript>
 <script type="module" src="app.js"></script>
+<script type="module" src="more.js"></script>
 </body>
 </html>

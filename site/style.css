@@ -3,10 +3,10 @@
   color-scheme: light dark;
   --paper: #dfeae6; --sheet: #f3f8f5; --ink: #14322f; --quiet: #47635e; --line: #9fb9b1;
   --preserved: #0f6440; --violated: #a11d2b; --unresolved: #735200;
-  --thread: rgb(20 50 47 / 7%);
+  --thread: rgb(20 50 47 / 7%); --tint: #d3e2dc;
 }
 @media (prefers-color-scheme: dark) {
-  :root { --paper: #15302e; --sheet: #1c3b38; --ink: #e2eeea; --quiet: #a9c3bc; --line: #4d716a; --preserved: #7fdcae; --violated: #ff9d9d; --unresolved: #f0c869; --thread: rgb(226 238 234 / 5%); }
+  :root { --paper: #15302e; --sheet: #1c3b38; --ink: #e2eeea; --quiet: #a9c3bc; --line: #4d716a; --preserved: #7fdcae; --violated: #ff9d9d; --unresolved: #f0c869; --thread: rgb(226 238 234 / 5%); --tint: #274b47; }
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--paper); color: var(--ink); font: 1.0625rem/1.55 Candara, Optima, "Gill Sans Nova", "Noto Sans", sans-serif; }
@@ -46,13 +46,26 @@ fieldset { margin: 0; padding: 0; border: 0; }
 legend { padding: 0; margin-bottom: .4rem; font-weight: 700; }
 fieldset label { display: flex; gap: .55rem; padding: .2rem 0; }
 input[type=radio], input[type=checkbox] { flex: none; width: 1.1rem; height: 1.1rem; margin: .25rem 0 0; accent-color: var(--ink); }
-.records { padding: 0; list-style: none; max-width: 46rem; }
-.records li { padding: .5rem 0; border-top: 1px solid var(--line); }
-.records b { display: block; }
 label[for$=packet] { display: block; margin-bottom: .3rem; font-weight: 700; }
 textarea { width: 100%; padding: 1rem; border: 1px solid var(--line); border-radius: 0; background: var(--sheet); color: var(--ink); font: .85rem/1.5 Consolas, "Cascadia Mono", Menlo, monospace; resize: vertical; }
 .actions { display: flex; flex-wrap: wrap; gap: .6rem; }
 .words { color: var(--quiet); overflow-wrap: anywhere; }
+
+/* The cards: beside the page where there is room, and in it where there isn't */
+#cards {
+  --back: var(--paper); --card: var(--sheet); --soft: var(--tint); --accent: var(--ink); --sans: Candara, Optima, "Gill Sans Nova", "Noto Sans", sans-serif; --mono: Consolas, "Cascadia Mono", Menlo, monospace;
+  --good: var(--preserved); --bad: var(--violated); --wait: var(--unresolved); --on-good: var(--sheet); --on-bad: var(--sheet); --on-wait: var(--sheet);
+  border: 1px solid var(--line); background: var(--paper);
+}
+.kind--permission { --kind: #3c7fc0; } .kind--request { --kind: #1f9a86; } .kind--withdrawal { --kind: #c4504f; } .kind--status { --kind: #c79a1e; } .kind--meaning { --kind: #7d8f8a; } .kind--verdict { --kind: #8a62b8; }
+#cards h3, #cards h4 { font-weight: 700; }
+#cards .panel__cards { overflow: visible; }
+.panel__button[data-which] { margin-right: .25rem; }
+@media (min-width: 80rem) {
+  body { padding-right: 46vw; }
+  #cards { position: fixed; top: 0; right: 0; bottom: 0; width: 46vw; border-width: 0 0 0 1px; }
+  #cards .panel__cards { overflow-y: auto; }
+}
 
 /* The other examples */
 h3 { margin: 1.75rem 0 .4rem; font-size: 1.2rem; line-height: 1.25; }
@@ -66,7 +79,7 @@ h3 { margin: 1.75rem 0 .4rem; font-size: 1.2rem; line-height: 1.25; }
 #example-verdict [role=status] { min-height: 12rem; }
 #example-verdict .stamp { font-size: 1.8rem; }
 #example-plain { font-size: 1.1rem; }
-#example .words, #example .records { font-size: .95rem; }
+#example .words { font-size: .95rem; }
 details { margin: 1rem 0; } summary { width: fit-content; padding: .3rem 0; font-weight: 700; cursor: pointer; }
 @media (max-width: 42rem) { #example { grid-template-columns: 1fr; } #example-cases { border-right: 0; border-bottom: 2px dashed var(--line); } #example-cases button:last-child { border-bottom: 0; } }
 

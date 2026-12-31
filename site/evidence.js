@@ -66,7 +66,7 @@ export async function makePacket({ sign }, story) {
 export const needsProposal = (packet) => Array.isArray(packet?.statuses) && packet.statuses.some((one) => one && typeof one === 'object' && 'data_through' in one);
 export const proposal = () => import('./amep/core-pr328.mjs');
 
-/** The verifier's own answer. Its core asks for each signature at once, and WebCrypto answers later, so they are all checked first. */
+/** The verifier's own answer, and whether each signature `fits`. Its core asks for each signature at once, and WebCrypto answers later, so they are all checked first. */
 export async function check(packet, published, { evaluate, verdict } = released) {
   const good = new Set();
   const name = (record, key) => `${key.x} ${record.proof?.sig} ${signingInput(record)}`;
@@ -85,7 +85,8 @@ export async function check(packet, published, { evaluate, verdict } = released)
   const results = evaluate(packet, published, (record, key) => good.has(name(record, key)));
   const { outcome, invariant } = verdict(results);
   const decided = results.find((r) => r.outcome === outcome && (r.invariant ?? null) === (invariant ?? null));
-  return { outcome, invariant: outcome === 'preserved' ? undefined : invariant, reason: decided?.reason };
+  const fits = (record) => { const key = Object.hasOwn(published, record.proof?.kid ?? '') ? published[record.proof.kid] : undefined; return Boolean(key) && good.has(name(record, key)); };
+  return { outcome, invariant: outcome === 'preserved' ? undefined : invariant, reason: decided?.reason, fits };
 }
 
 /** The seven cases. 10:04:50 is 290 seconds after 10:00. */

@@ -3,10 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data: blob:; connect-src 'self'; base-uri 'none'; form-action 'none'">
 <title>Was the agent still allowed to pay?</title>
 <meta name="description" content="A CFO lets an agent pay suppliers, then takes it back. Move the times and see what signed records can prove.">
 <link rel="icon" href="data:,">
+<link rel="stylesheet" href="panel/panel.css">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -56,11 +57,15 @@
 
 <section aria-labelledby="records-title">
   <h2 id="records-title">The records</h2>
-  <p>This is what an auditor would get. Change anything in it, such as a time or a name, and the signature under that record no longer fits.</p>
-  <ul id="records" class="records"></ul>
-  <label for="packet">The packet, as JSON</label>
-  <textarea id="packet" spellcheck="false" rows="18"></textarea>
-  <p class="actions"><button type="button" id="restore">Put the records back</button><button type="button" id="save">Download the packet and keys</button></p>
+  <p>This is what an auditor would get. Each card is something that was asked or signed. Open one to see the request and the response, with every field explained.</p>
+  <div id="payment-cards"><div id="cards" aria-label="The records, as cards" role="region"></div></div>
+  <details>
+    <summary>See and change these records</summary>
+    <p>Change anything, such as a time or a name, and the signature under that record no longer fits.</p>
+    <label for="packet">The packet, as JSON</label>
+    <textarea id="packet" spellcheck="false" rows="18"></textarea>
+    <p class="actions"><button type="button" id="restore">Put the records back</button><button type="button" id="save">Download the packet and keys</button></p>
+  </details>
   <p id="words" class="words" role="status"></p>
 </section>
 
@@ -75,9 +80,9 @@
     <div id="example-cases" role="group" aria-labelledby="story-title"></div>
     <div id="example-verdict">
       <div role="status"><strong id="example-outcome" class="stamp">Checking</strong><p id="example-plain"></p><p id="example-words" class="words"></p></div>
-      <ul id="example-records" class="records"></ul>
     </div>
   </div>
+  <div id="example-cards"></div>
   <details>
     <summary>See and change these records</summary>
     <label for="example-packet">The packet, as JSON</label>

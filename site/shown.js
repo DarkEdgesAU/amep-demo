@@ -3,7 +3,7 @@ import { KINDS, cardsOf, note, time } from './cards.js';
 import { make, panel } from './panel/panel.js';
 
 const host = document.getElementById('cards');
-const shown = panel(host, { title: 'The records', kinds: KINDS, note, time, file: 'evidence', nothing: 'These records can\'t be read. Put them back to see them.' });
+const shown = panel(host, { title: 'The records', kinds: KINDS, note, time, file: 'evidence', nothing: 'These records can\'t be read. Put them back to see them.', cleared: 'Cleared. Move a time or choose a case to see its records.' });
 const have = {};
 let which = 'payment';
 

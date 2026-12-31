@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { EXAMPLES, RECORDS } from '../site/examples.js';
+import { cardsOf } from '../site/cards.js';
+import { EXAMPLES } from '../site/examples.js';
 import { CASES, check, makeKeys, makePacket, needsProposal, proposal } from '../site/evidence.js';
 
 const keys = await makeKeys();
@@ -44,14 +45,32 @@ test('a changed record no longer counts, whichever it is', async () => {
 test('somebody else\'s keys prove nothing', async () => {
   assert.notEqual(await found(await packetOf(CASES[0].story), (await makeKeys()).published), 'preserved');
 });
+test('the cards: a request with what came back, and a question that nobody answered', async () => {
+  const cardsFor = async (name, change = () => {}) => {
+    const packet = await packetOf(CASES.find((one) => one.name === name).story);
+    change(packet);
+    return cardsOf({ packet, keys: keys.published, signers: {}, found: await check(packet, keys.published), words: '' });
+  };
+  const of = (cards, kind) => cards.filter((one) => one.kind === kind);
+  const refused = await cardsFor('Refused, but paid');
+  assert.deepEqual(of(refused, 'request')[0].parts[1].value.map((one) => one.kind), ['decision', 'effect']);
+  assert.match(of(refused, 'request')[0].then, /^It was refused\. What came of it is signed by/);
+  assert.equal(of(await cardsFor('Withdrawal left out'), 'status')[0].badges[0].text, 'No answer');
+  assert.match(of(await cardsFor('A late answer, from old data'), 'status')[0].then, /from data that only reaches 10:04:00/);
+  const changed = await cardsFor('Paid after it', (packet) => { packet.revocations[0].t += 600; });
+  assert.ok(of(changed, 'withdrawal')[0].badges.some((one) => one.tone === 'bad') && !of(changed, 'permission')[0].badges.some((one) => one.tone === 'bad'), 'only the changed record no longer fits');
+});
 const read = (file) => JSON.parse(readFileSync(new URL(`../site/amep/examples/${file}.json`, import.meta.url), 'utf8'));
 for (const { id, signers, cases } of EXAMPLES) {
   const published = read(`${id}/keys`);
   for (const { file, name, expect } of cases) test(`${id}: ${name}`, async () => {
     const example = read(`${id}/${file}`);
     assert.equal(await found(example, published), expect);
-    // Everything that is signed can be named on the page.
-    for (const [kind, records] of Object.entries(example)) if (Array.isArray(records)) for (const record of records) if (record.proof) assert.ok(RECORDS[kind] && signers[record.proof.kid], `${kind} ${record.proof.kid}`);
+    // Everything that is signed is on a card, and the page can say who signed it.
+    const checked = await check(example, published);
+    const cards = cardsOf({ packet: example, keys: published, signers, found: checked, words: '' });
+    const onCards = new Set(cards.flatMap(({ parts }) => parts.flatMap(({ value }) => value)));
+    for (const [kind, records] of Object.entries(example)) if (Array.isArray(records)) for (const record of records) if (record.proof) assert.ok(onCards.has(record) && signers[record.proof.kid] && checked.fits(record), `${kind} ${record.proof.kid}`);
     if (expect !== 'preserved') return;
     example.mandates[0].principal += '-changed';
     assert.notEqual(await found(example, published), 'preserved');

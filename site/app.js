@@ -1,4 +1,5 @@
 import { CASES, START, check, makeKeys, makePacket, needsProposal, proposal } from './evidence.js';
+import { present, showing } from './shown.js';
 
 const $ = (id) => document.getElementById(id);
 const time = (seconds) => new Date((START + seconds) * 1000).toLocaleTimeString('en-US', { timeZone: 'UTC', hour: 'numeric', minute: '2-digit', second: '2-digit' });
@@ -25,18 +26,16 @@ function inWords({ outcome, invariant }, story, changed) {
   if (invariant === 'I10') return 'Only the company\'s own gateway says that the money left. For a payment, somebody else has to say so too, such as the bank.';
   return '';
 }
-const KINDS = {
-  mandates: ['Dana lets the agent pay suppliers', 'the company'], invocations: ['The agent asks for a payment', 'the company'], decisions: ['The request is refused', 'the company'],
-  effects: ['The money left', null], revocations: ['Dana took it back', 'the company'], statuses: ['Whether the approval still stands', 'the company'],
-};
+const SIGNERS = { company: 'the company', platform: 'the agent\'s platform', gateway: 'the company\'s gateway', bank: 'the bank' };
 
 async function judge(changed) {
   const mine = ++run;
   let found;
   let problem;
   let before;
+  let shown;
   try {
-    const shown = changed ? JSON.parse($('packet').value) : packet;
+    shown = changed ? JSON.parse($('packet').value) : packet;
     const proposed = needsProposal(shown);
     found = await check(shown, keys.published, proposed ? await proposal() : undefined);
     if (proposed) before = await check(shown, keys.published);
@@ -48,6 +47,7 @@ async function judge(changed) {
   $('outcome').textContent = found ? outcome[0].toUpperCase() + outcome.slice(1) : 'Unreadable';
   $('outcome').className = `stamp ${outcome}`;
   $('plain').textContent = problem ?? (inWords(found, storyNow(), changed) || `The verifier says: ${found.reason}.`);
+  present('payment', found && { title: 'The payment, as signed records', packet: shown, keys: keys.published, signers: SIGNERS, found, words: $('plain').textContent });
   $('proposal').hidden = !before;
   if (before) $('released').textContent = before.outcome === outcome ? `also says ${outcome}` : `says ${before.outcome}`;
   const again = document.createElement('b');
@@ -69,13 +69,6 @@ async function tell() {
   if (mine !== run) return;
   packet = made;
   $('packet').value = JSON.stringify(packet, null, 2);
-  $('records').replaceChildren(...Object.entries(KINDS).filter(([kind]) => packet[kind]?.length).map(([kind, [what, who]]) => {
-    const item = document.createElement('li');
-    const title = document.createElement('b');
-    title.textContent = what;
-    item.append(title, `Signed by ${who ?? (story.saw === 'bank' ? 'the bank' : 'the company\'s gateway')}`);
-    return item;
-  }));
   await judge(false);
 }
 
@@ -90,16 +83,17 @@ for (const { name, story } of CASES) {
   const button = document.createElement('button');
   button.type = 'button';
   button.textContent = name;
-  button.addEventListener('click', () => show(story));
+  button.addEventListener('click', () => { showing('payment'); void show(story); });
   $('buttons').append(button);
 }
 for (const lane of LANES) $(lane).addEventListener('input', () => {
   // Money does not leave before it was asked for: the other one moves along.
   if (lane === 'sent' && Number($('paid').value) < Number($('sent').value)) $('paid').value = $('sent').value;
   if (lane === 'paid' && Number($('sent').value) > Number($('paid').value)) $('sent').value = $('paid').value;
+  showing('payment');
   tell();
 });
-options.addEventListener('change', tell);
+options.addEventListener('change', () => { showing('payment'); void tell(); });
 $('packet').addEventListener('input', () => judge($('packet').value !== JSON.stringify(packet, null, 2)));
 $('restore').addEventListener('click', tell);
 $('save').addEventListener('click', () => {

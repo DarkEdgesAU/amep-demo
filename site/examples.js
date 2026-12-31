@@ -56,9 +56,3 @@ export const EXAMPLES = [
     ],
   },
 ];
-
-/** What a signed record is, by its kind in the packet. */
-export const RECORDS = {
-  mandates: 'What the agent may do', approvals: 'Approval of one exact action', invocations: 'What the agent asked for', interpretations: 'What the call was taken to mean',
-  effects: 'What happened', call_statements: 'What came of the call', statuses: 'Whether the permission still stands',
-};

@@ -1,4 +1,4 @@
-import { CASES, START, check, makeKeys, makePacket } from './evidence.js';
+import { CASES, START, check, makeKeys, makePacket, needsProposal, proposal } from './evidence.js';
 
 const $ = (id) => document.getElementById(id);
 const time = (seconds) => new Date((START + seconds) * 1000).toLocaleTimeString('en-US', { timeZone: 'UTC', hour: 'numeric', minute: '2-digit', second: '2-digit' });
@@ -20,6 +20,7 @@ function inWords({ outcome, invariant }, story, changed) {
   if (invariant === 'I6' && outcome === 'violated') return story.sent < story.withdrawn ? 'The agent asked in time, but the money left after Dana had taken it back. What counts is when the money leaves.' : 'Dana had already taken it back.';
   if (invariant === 'I6') return 'The payment and the withdrawal are too close together. Neither clock is exact enough to say which came first.';
   if (invariant === 'I11') return 'The request was refused, and the money left all the same.';
+  if (invariant === 'I7' && story.told === 'behind') return `The company answered after the payment, at ${time(1200)}, but from data that only reached ${time((story.withdrawn ?? story.sent) - 60)}. It can\'t show whether anything changed after that.`;
   if (invariant === 'I7') return story.told === 'old' ? 'The status is true, but it is from before the payment. It can\'t show whether anything changed after that.' : 'Dana\'s approval says where to ask whether it still stands, and there is no answer from there. So somebody left something out.';
   if (invariant === 'I10') return 'Only the company\'s own gateway says that the money left. For a payment, somebody else has to say so too, such as the bank.';
   return '';
@@ -33,9 +34,12 @@ async function judge(changed) {
   const mine = ++run;
   let found;
   let problem;
+  let before;
   try {
     const shown = changed ? JSON.parse($('packet').value) : packet;
-    found = await check(shown, keys.published);
+    const proposed = needsProposal(shown);
+    found = await check(shown, keys.published, proposed ? await proposal() : undefined);
+    if (proposed) before = await check(shown, keys.published);
   } catch (error) {
     problem = error instanceof SyntaxError ? 'That is not JSON any more. Check for a missing comma or quote.' : 'The records can\'t be read any more.';
   }
@@ -44,6 +48,8 @@ async function judge(changed) {
   $('outcome').textContent = found ? outcome[0].toUpperCase() + outcome.slice(1) : 'Unreadable';
   $('outcome').className = `stamp ${outcome}`;
   $('plain').textContent = problem ?? (inWords(found, storyNow(), changed) || `The verifier says: ${found.reason}.`);
+  $('proposal').hidden = !before;
+  if (before) $('released').textContent = before.outcome === outcome ? `also says ${outcome}` : `says ${before.outcome}`;
   const again = document.createElement('b');
   again.className = outcome;
   again.textContent = $('outcome').textContent;

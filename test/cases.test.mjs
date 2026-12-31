@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { EXAMPLES, RECORDS } from '../site/examples.js';
-import { CASES, check, makeKeys, makePacket } from '../site/evidence.js';
+import { CASES, check, makeKeys, makePacket, needsProposal, proposal } from '../site/evidence.js';
 
 const keys = await makeKeys();
-const found = async (packet, published = keys.published) => { const v = await check(packet, published); return [v.outcome, v.invariant].filter(Boolean).join(' '); };
+const found = async (packet, published = keys.published) => { const v = await check(packet, published, needsProposal(packet) ? await proposal() : undefined); return [v.outcome, v.invariant].filter(Boolean).join(' '); };
 const packetOf = (story) => makePacket(keys, story);
 
 for (const { name, story, expect } of CASES) test(name, async () => assert.equal(await found(await packetOf(story)), expect));
@@ -16,6 +16,21 @@ test('a receipt from the company itself is not enough for a payment', async () =
 });
 test('nobody withdrew it', async () => {
   assert.equal(await found(await packetOf({ ...CASES[1].story, withdrawn: undefined })), 'preserved');
+});
+test('the released version doesn\'t see that the data was old, which is what the proposal is for', async () => {
+  const packet = await packetOf(CASES.find(({ story }) => story.told === 'behind').story);
+  assert.equal((await check(packet, keys.published)).outcome, 'preserved');
+  packet.statuses[0].data_through = packet.statuses[0].as_of;
+  assert.notEqual(await found(packet), 'preserved', 'nobody can move that time without breaking the signature');
+});
+test('old data that still reaches past the payment is enough', async () => {
+  assert.equal(await found(await packetOf({ withdrawn: 300, sent: 120, paid: 125, saw: 'bank', told: 'behind' })), 'preserved');
+});
+test('the proposal says the same of every other case', async () => {
+  for (const { name, story, expect } of CASES) {
+    const { outcome, invariant } = await check(await packetOf(story), keys.published, await proposal());
+    assert.equal([outcome, invariant].filter(Boolean).join(' '), expect, name);
+  }
 });
 test('a changed record no longer counts, whichever it is', async () => {
   const packet = await packetOf(CASES[1].story);
@@ -43,6 +58,12 @@ for (const { id, signers, cases } of EXAMPLES) {
   });
 }
 test('the verifier and the examples are the published ones, unchanged (@stafordtituss/amep 0.3.10)', () => {
-  const hashes = JSON.parse(readFileSync(new URL('./amep-0.3.10.json', import.meta.url), 'utf8'));
-  for (const [file, hash] of Object.entries(hashes)) assert.equal(createHash('sha256').update(readFileSync(new URL(`../site/amep/${file}`, import.meta.url))).digest('hex'), hash, file);
+  unchanged('amep-0.3.10.json');
 });
+test('the proposed verifier is the one of pull request 328, unchanged (commit cb5e3f69)', () => {
+  unchanged('amep-pr328.json');
+});
+function unchanged(list) {
+  const hashes = JSON.parse(readFileSync(new URL(`./${list}`, import.meta.url), 'utf8'));
+  for (const [file, hash] of Object.entries(hashes)) assert.equal(createHash('sha256').update(readFileSync(new URL(`../site/amep/${file}`, import.meta.url))).digest('hex'), hash, file);
+}

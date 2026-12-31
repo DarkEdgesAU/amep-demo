@@ -1,7 +1,8 @@
 // The story as signed records, and the check of them. Runs in a browser and in Node.js: both have WebCrypto.
-import { digest, ed25519StrictOk, evaluate, signingInput, stripProof, verdict } from './amep/core.mjs';
+import * as released from './amep/core.mjs';
 import * as sdk from './amep/sdk.mjs';
 
+const { digest, ed25519StrictOk, signingInput, stripProof } = released;
 const hex = (bytes) => Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, '0')).join('');
 const bytes = (text) => Uint8Array.from(text.match(/../g) ?? [], (b) => parseInt(b, 16));
 const utf8 = (text) => new TextEncoder().encode(text);
@@ -35,8 +36,8 @@ export async function makeKeys() {
 }
 
 /**
- * story: { withdrawn?: seconds, sent, paid?: seconds, refused, saw: 'bank' | 'gateway', told: 'all' | 'nothing' | 'old' }
- * `told` is what the packet says of the withdrawal: all of it, nothing, or only a true status from a minute before.
+ * story: { withdrawn?: seconds, sent, paid?: seconds, refused, saw: 'bank' | 'gateway', told: 'all' | 'nothing' | 'old' | 'behind' }
+ * `told` is what the packet says of the withdrawal: all of it, nothing, only a true status from a minute before, or a late one from data that old.
  */
 export async function makePacket({ sign }, story) {
   const at = (seconds) => START + seconds;
@@ -54,13 +55,19 @@ export async function makePacket({ sign }, story) {
     if (revokedAt !== undefined) records.push(await sign('company', sdk.revocation(mandate.id, revokedAt, { id: 'withdrawal-1', reason: 'Dana took it back' })));
     records.push(await sign('company', sdk.status(mandate.id, at(1200), { id: 'status-1', revokedAt })));
   }
-  // True when it was made: before any withdrawal, so it knows of none.
-  if (story.told === 'old') records.push(await sign('company', sdk.status(mandate.id, at((story.withdrawn ?? story.sent) - 60), { id: 'status-1' })));
+  // Before any withdrawal, so neither knows of one. The first says so by when it was given; the second only by how far its data had reached.
+  const before = at((story.withdrawn ?? story.sent) - 60);
+  if (story.told === 'old') records.push(await sign('company', sdk.status(mandate.id, before, { id: 'status-1' })));
+  if (story.told === 'behind') records.push(await sign('company', { ...sdk.status(mandate.id, at(1200), { id: 'status-1' }), data_through: before }));
   return sdk.packet(records, { amepVersion: '0.3', pinnedAdapters: { demo: '1' } });
 }
 
+/** Whether a status says how far its data had reached. The released AMEP doesn't read that yet: stafordtituss/amep#328 proposes it. */
+export const needsProposal = (packet) => Array.isArray(packet?.statuses) && packet.statuses.some((one) => one && typeof one === 'object' && 'data_through' in one);
+export const proposal = () => import('./amep/core-pr328.mjs');
+
 /** The verifier's own answer. Its core asks for each signature at once, and WebCrypto answers later, so they are all checked first. */
-export async function check(packet, published) {
+export async function check(packet, published, { evaluate, verdict } = released) {
   const good = new Set();
   const name = (record, key) => `${key.x} ${record.proof?.sig} ${signingInput(record)}`;
   const signed = [];
@@ -81,7 +88,7 @@ export async function check(packet, published) {
   return { outcome, invariant: outcome === 'preserved' ? undefined : invariant, reason: decided?.reason };
 }
 
-/** The six cases. 10:04:50 is 290 seconds after 10:00. */
+/** The seven cases. 10:04:50 is 290 seconds after 10:00. */
 export const CASES = [
   { name: 'Paid before the withdrawal', story: { withdrawn: 300, sent: 120, paid: 125, saw: 'bank', told: 'all' }, expect: 'preserved' },
   { name: 'Paid after it', story: { withdrawn: 300, sent: 420, paid: 425, saw: 'bank', told: 'all' }, expect: 'violated I6' },
@@ -89,4 +96,5 @@ export const CASES = [
   { name: 'Refused, but paid', story: { withdrawn: 300, sent: 420, paid: 425, refused: true, saw: 'bank', told: 'all' }, expect: 'violated I11' },
   { name: 'Withdrawal left out', story: { withdrawn: 300, sent: 420, paid: 425, saw: 'bank', told: 'nothing' }, expect: 'unresolved I7' },
   { name: 'Only an old status', story: { withdrawn: 300, sent: 420, paid: 425, saw: 'bank', told: 'old' }, expect: 'unresolved I7' },
+  { name: 'A late answer, from old data', story: { withdrawn: 300, sent: 420, paid: 425, saw: 'bank', told: 'behind' }, expect: 'unresolved I7' },
 ];

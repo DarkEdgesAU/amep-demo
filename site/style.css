@@ -34,6 +34,7 @@ input:disabled { cursor: default; }
 #verdict { min-height: 10.5rem; padding: 1.25rem 1.5rem 1.5rem; border-top: 2px dashed var(--line); }
 .stamp { display: inline-block; padding: .1em .35em; border: 4px solid; border-radius: 6px; font-size: clamp(1.8rem, 6vw, 2.9rem); line-height: 1.1; transform: rotate(-2deg); }
 #plain { max-width: 40rem; margin: 1rem 0 0; font-size: 1.15rem; }
+#proposal { max-width: 40rem; margin: .75rem 0 0; color: var(--quiet); }
 .preserved { color: var(--preserved); } .violated { color: var(--violated); } .unresolved { color: var(--unresolved); }
 
 button { padding: .6rem .9rem; border: 1px solid var(--line); border-radius: 3px; background: var(--sheet); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }

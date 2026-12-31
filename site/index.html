@@ -24,11 +24,13 @@
     <div class="lane"><label for="paid">The money leaves</label><output for="paid"></output><input type="range" id="paid" min="0" max="600" step="5"></div>
     <div id="hours" aria-hidden="true"><span>10:00</span><span>10:02</span><span>10:04</span><span>10:06</span><span>10:08</span><span>10:10</span></div>
   </div>
-  <div id="verdict" role="status"><strong id="outcome" class="stamp">Checking</strong><p id="plain"></p></div>
+  <div id="verdict" role="status"><strong id="outcome" class="stamp">Checking</strong><p id="plain"></p>
+    <p id="proposal" hidden>AMEP 0.3.10, the released version, <b id="released"></b>: it reads when an answer was given, and not how far its data had reached. The verdict above follows
+    a <a href="https://github.com/stafordtituss/amep/pull/328">proposed change to AMEP</a> that is still under review and may change. The case is Iman Schrock's.</p></div>
 </section>
 
 <section id="cases" aria-labelledby="cases-title">
-  <h2 id="cases-title">Six evenings</h2>
+  <h2 id="cases-title">Seven evenings</h2>
   <div id="buttons" class="choices"></div>
 </section>
 
@@ -39,6 +41,7 @@
       <label><input type="radio" name="told" value="all"> Everything, asked for at 10:20</label>
       <label><input type="radio" name="told" value="nothing"> Nothing: somebody left it out</label>
       <label><input type="radio" name="told" value="old"> Only a true answer from a minute earlier</label>
+      <label><input type="radio" name="told" value="behind"> An answer from 10:20, from data that stops a minute earlier</label>
     </fieldset>
     <fieldset><legend>Who signs that the money left</legend>
       <label><input type="radio" name="saw" value="bank"> The bank</label>
@@ -99,8 +102,9 @@
 <footer>
   <p>Dana, the company and the bank are made up, and so are the people and systems in the other examples. No money moves. Your browser makes the keys for the payment, signs its records, and checks everything itself. Nothing you do here is sent anywhere.</p>
   <p>The records and the check follow the <a href="https://github.com/stafordtituss/amep">Agentic Mandate Evidence Protocol (AMEP)</a> by Staford Titus Selvaraj. This page uses the published package
-  <code>@stafordtituss/amep</code> 0.3.10 and examples from the same version, unchanged, under the <a href="amep/LICENSE.txt">Apache License 2.0</a> (<a href="amep/NOTICE.txt">NOTICE</a>). It is an independent demonstration, and isn't certified or endorsed by the AMEP project.</p>
-  <p>The question comes from a <a href="https://github.com/openid/authzen/issues/746">discussion in the OpenID AuthZEN working group</a>.</p>
+  <code>@stafordtituss/amep</code> 0.3.10 and examples from the same version, unchanged. Only for an answer that says how far its data had reached, it uses the verifier from
+  <a href="https://github.com/stafordtituss/amep/pull/328">pull request 328</a>, which isn't released. Both are under the <a href="amep/LICENSE.txt">Apache License 2.0</a> (<a href="amep/NOTICE.txt">NOTICE</a>). It is an independent demonstration, and isn't certified or endorsed by the AMEP project.</p>
+  <p>The question comes from a <a href="https://github.com/openid/authzen/issues/746">discussion in the OpenID AuthZEN working group</a>, and so does the case of the late answer from old data, which Iman Schrock raised there.</p>
 </footer>
 <noscript><p>This page checks signatures in your browser, so it needs JavaScript.</p></noscript>
 <script type="module" src="app.js"></script>

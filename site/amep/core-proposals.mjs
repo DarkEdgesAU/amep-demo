@@ -1,3 +1,5 @@
+// From the Agentic Mandate Evidence Protocol (AMEP), github.com/stafordtituss/amep, by Staford Titus Selvaraj. Apache-2.0: see LICENSE and NOTICE here.
+// Changed: this is pull requests 314, 328 and 330 put together, none of which is released. README.md says from which commits. Only these lines were added.
 // AMEP v0.3 evaluation core (spec/amep-v0.2.md section 10). Pure JavaScript, no I/O and no platform crypto:
 // signature checks are injected (`sigOk(obj, key) -> boolean`), so the Node CLI and the in-browser verifier
 // share this exact code. Independent of the Python reference verifier.
@@ -18,6 +20,7 @@ export const SIGNER_ROLES = {
   forwarding: ["forwarder"],                                                   // spec 5.14.1 (v0.3.32)
   closure: ["observer"],                                                       // spec 5.16 (v0.3.26)
   segment: ["observer"],                                                       // spec 5.16.1 (v0.3.27)
+  delivery_closure: ["observer"],                                              // spec 5.16.2 (suite v0.3.66)
   state: ["host"],                                                             // spec 10.7.1 (v0.3.26)
   issuance_policy: ["policy"], review: ["reviewer"],                           // spec 5.4.1 (v0.3.51)
   plan: ["issuer", "host"],                                                     // spec 5.12.16 (v0.3.59)
@@ -50,10 +53,18 @@ class Stop {
   }
 }
 const check = (cond, outcome, invariant, reason, tags) => { if (cond) throw new Stop(outcome, invariant, reason, tags); };
-const result = (id, outcome, invariant, reason, blame = null, gaps = [], withinWindow = null, ignored = null, basis = null, withNotice = null, blameRef = null, reliance = null, reviewRequired = null) =>
+const result = (id, outcome, invariant, reason, blame = null, gaps = [], withinWindow = null, ignored = null, basis = null, withNotice = null, blameRef = null, reliance = null, reviewRequired = null, statusBasis = null) =>
   ({ id, outcome, invariant, reason, blame, gaps, ...(withinWindow ? { within_window: withinWindow } : {}), ...(ignored && ignored.length ? { ignored } : {}),
      ...(basis && basis.length ? { basis } : {}), ...(withNotice ? { with_notice: true } : {}), ...(blameRef && blameRef.length ? { blame_ref: blameRef } : {}),
-     ...(reliance ? { reliance } : {}), ...(reviewRequired ? { review_required: true } : {}) });
+     ...(reliance ? { reliance } : {}), ...(reviewRequired ? { review_required: true } : {}), ...(statusBasis ? { status_basis: statusBasis } : {}) });
+// spec 5.12 rule 3 (v0.3.65), from Tejaswi Naidu (AuthZEN list): a status that admits its cutoff is never ranked below one that
+// states none. An action's coverage by the statuses that cleared it is the best of theirs; a result reports its weakest action,
+// among equals the latest, then the first in evaluation order.
+const COVERAGE_RANK = { cutoff_unknown: 0, data_behind: 1, data_within_clocks: 2, covered: 3 };
+const weakestCoverage = entries => {
+  if (!entries || !entries.length) return null;
+  return { ...entries.map((x, i) => [x, i]).sort((a, b) => COVERAGE_RANK[a[0][0].coverage] - COVERAGE_RANK[b[0][0].coverage] || b[0][1] - a[0][1] || a[1] - b[1])[0][0][0] };
+};
 // spec 5.12.15 (v0.3.58): the reliance a result reports is the weakest of its actions': outside the bound, then not established,
 // then inside it; among equals, the one furthest past its bound; the first in evaluation order on a tie
 const weakest = entries => {
@@ -541,6 +552,9 @@ function planProblem(g, grants) {
   return null;
 }
 // spec 5.12.14 (v0.3.57): a status's state, epoch and since, where present, and since on a suspension
+// spec 5.14.3 (v0.3.61): a non-empty list of distinct <rule>:<value> identifiers
+const CALL_REF = /^[a-z][a-z0-9_]{0,63}:[\s\S]+$/;
+const callRefsOk = v => Array.isArray(v) && v.length > 0 && v.every(x => typeof x === "string" && CALL_REF.test(x)) && new Set(v).size === v.length;
 const STATUS_STATES = ["active", "suspended", "revoked"];
 function statusEpochProblem(st) {
   if ("state" in st && !STATUS_STATES.includes(st.state)) return "state must be active, suspended or revoked";
@@ -743,7 +757,7 @@ export const unsignedInteger = v => typeof v === "number" && Number.isInteger(v)
 // spec 5.2 (v0.3.40): the packet's record lists; each, where present, is an array of objects
 const RECORD_LISTS = ["mandates", "delegations", "intents", "interpretations", "invocations", "effects", "approvals", "revocations",
   "statuses", "findings", "decisions", "call_statements", "forwardings", "checkpoints", "inclusions", "timestamps",
-  "beacons", "witnessings", "bindings", "closures", "states", "segments", "plans"];
+  "beacons", "witnessings", "bindings", "closures", "states", "segments", "plans", "delivery_closures"];
 const isRecord = v => !!v && typeof v === "object" && !Array.isArray(v);
 // spec 5.2 (v0.3.40): a record list that is not an array of objects, or a pinned_adapters that is not a map of strings, makes
 // the packet malformed. Found by differential fuzzing (tools/diff_fuzz.py): such packets made a verifier raise.
@@ -915,6 +929,27 @@ function segmentOk(g) {
     && typeof g.root === "string" && HEX64.test(g.root) && f < e;
 }
 const closureItemId = x => Object.keys(x).length === 1 && "digest" in x ? x.digest : approvalDigest(x);
+// spec 5.16.2 (suite v0.3.66): a grant's `exposure`, a non-empty list of {actions, not_delivered, with_untrusted?}, and a
+// delivery closure's form. Each delivery names its source, its outcome and its time, and optionally the data classes it
+// carried, the observer's integrity label, the call it answered and a content digest.
+const DELIVERY_OUTCOMES = ["delivered", "withheld", "unknown"];
+const nonEmptyStr = v => typeof v === "string" && v.length > 0;
+function exposureOk(v) {
+  return Array.isArray(v) && v.length > 0 && v.every(e => isObj(e) && "actions" in e && "not_delivered" in e
+    && Object.keys(e).every(k => ["actions", "not_delivered", "with_untrusted"].includes(k))
+    && patterns(e.actions) && Array.isArray(e.not_delivered) && e.not_delivered.length > 0 && e.not_delivered.every(nonEmptyStr)
+    && (!("with_untrusted" in e) || typeof e.with_untrusted === "boolean"));
+}
+function deliveryClosureOk(z) {
+  const itemOk = x => isObj(x) && nonEmptyStr(x.source) && DELIVERY_OUTCOMES.includes(x.outcome)
+    && (!("classes" in x) || (Array.isArray(x.classes) && x.classes.every(nonEmptyStr)))
+    && (!("integrity" in x) || ["trusted", "untrusted"].includes(x.integrity))
+    && ["invocation", "content_hash"].every(m => !(m in x) || nonEmptyStr(x[m])) && okTime(x.t);
+  let f, e;
+  try { f = toTime(z.from); e = toTime(z.to); toTime(z.opened); toTime(z.t); } catch { return false; }
+  return nonEmptyStr(z.session) && nonEmptyStr(z.observed_by) && z.vantage === "ingress" && patterns(z.covers) && ms(f) < ms(e)
+    && Array.isArray(z.deliveries) && z.deliveries.every(itemOk);
+}
 // spec 10.7.1: the state a state record carries is the carried state of spec 10.7, and nothing else.
 function carriedStateOk(st) {
   if (!isObj(st) || Object.keys(st).some(m => !STATE_MEMBERS.includes(m))) return false;
@@ -1084,7 +1119,65 @@ export function evaluate(pk, keys, sigOk, extraProtected = [], state = {}) {
     return allUnresolved(pk, `malformed packet: it could not be evaluated (${e && e.name}: ${e && e.message})`);
   }
 }
-function evaluateOnce(pk, keys, sigOk, extraProtected = [], state = {}) {
+// ---------------- AuthZEN binding, section 1.1: judging a call before it runs, against a predicted effect ----------------
+// From Nicholas Irving (DarkEdges): a gateway that decides before the call runs has an effect body that hasn't executed and
+// no receipt for it. evaluatePredicted evaluates the call with that body in place of a receipt. Steps 10 to 12 (a receipt
+// is present, signed, and from an observer independent of the actor) are skipped, as are a required closure (14b) and the
+// status freshness rule at the effect's own time (5.12 rule 3), which ask for records that can only exist after execution.
+// The predicted body's t is a reading of the decider's clock (the key `decider` names, by default the key that signed the
+// invocation), so a status or revocation signed by a key of the decider's operator is compared with it at a bound of 0;
+// one from another operator at the declared or default bound (5.12.2), and a call too close to it is unresolved (ordering).
+// The result says it is a prediction (predicted: true, phase "predicted") and lists what it skipped. It is never evidence:
+// the packet verifiers refuse a packet that carries a predicted effect.
+export const PREDICTED_SKIPPED = ["receipt_present", "receipt_signature", "observer_independence", "effect_closure", "status_after_effect"];
+export const PREDICTED_PREFIX = "predicted:";
+export function predictedProblem(pk) {
+  if (!isRecord(pk)) return null;
+  for (const m of ["predicted_effect", "predicted_effects"]) if (Object.hasOwn(pk, m))
+    return `${m} is the input to a pre-call evaluation, never evidence of an executed effect`;
+  for (const e of Array.isArray(pk.effects) ? pk.effects : []) {
+    if (!isRecord(e)) continue;
+    if (Object.hasOwn(e, "predicted") || (isRecord(e.executed) && Object.hasOwn(e.executed, "predicted")) || (typeof e.id === "string" && e.id.startsWith(PREDICTED_PREFIX)))
+      return `receipt ${showId(e.id)} is a predicted effect, which is never evidence of an executed effect`;
+  }
+  return null;
+}
+export function evaluatePredicted(pk, invocationId, predicted, keys, sigOk, { decider, extraProtected = [], state = {} } = {}) {
+  const mark = (r, extra = {}) => ({ ...r, predicted: true, phase: "predicted", skipped: [...PREDICTED_SKIPPED], ...extra });
+  const refuse = reason => mark(result(typeof invocationId === "string" && invocationId ? invocationId : "?", "unresolved", "I7", reason, null,
+    [{ need: "well_formed_evidence", ref: typeof invocationId === "string" && invocationId ? invocationId : "?" }]));
+  if (!isRecord(pk)) return refuse("packet is not a JSON object");
+  if (typeof invocationId !== "string" || !invocationId) return refuse("no invocation id to evaluate");
+  const invs = Array.isArray(pk.invocations) ? pk.invocations : [];
+  const inv = invs.find(i => isRecord(i) && i.id === invocationId);
+  if (!inv) return refuse(`no invocation ${JSON.stringify(invocationId)} in the packet`);
+  const bad = predictedProblem(pk);
+  if (bad) return refuse(`malformed packet: ${bad}`);
+  // a call that already has a receipt, a call statement or a closure is judged on what executed, with evaluate
+  for (const m of ["effects", "call_statements", "closures"])
+    if ((Array.isArray(pk[m]) ? pk[m] : []).some(o => isRecord(o) && o.invocation === invocationId))
+      return refuse(`the packet already holds ${m.replace("_", " ")} for ${invocationId}: a call that ran is judged on what executed, not on a prediction`);
+  if (!isRecord(predicted) || typeof predicted.action !== "string" || typeof predicted.resource !== "string" || !CEILING.includes(predicted.effect) || !timeOk(predicted.t))
+    return refuse("the predicted effect must be an executed-effect body (spec 5.9) with string action and resource, an effect class and a time t");
+  if (Object.hasOwn(predicted, "predicted")) return refuse("the predicted effect must not carry a predicted member of its own");
+  let tooEarly = false;
+  try { tooEarly = ms(toTime(predicted.t)) < ms(toTime(inv.t)); } catch { tooEarly = false; }
+  if (tooEarly) return refuse(`the predicted effect is timed before ${invocationId} was made: a call can't run before it is asked for`);
+  const kid = decider === undefined || decider === null ? (isRecord(inv.proof) && typeof inv.proof.kid === "string" ? inv.proof.kid : null) : decider;
+  if (typeof kid !== "string" || !Object.hasOwn(keys, kid) || !isRecord(keys[kid])) return refuse("the decider's key is not in the key set");
+  const id = PREDICTED_PREFIX + invocationId;
+  const receipt = { id, kind: "effect", invocation: invocationId, observed_by: kid, assurance: "L1", executed: JSON.parse(JSON.stringify(predicted)),
+    proof: { alg: "Ed25519", kid, ...(pk.amep_version === "0.3" ? { v: 2 } : {}), sig: "" } };
+  const work = { ...pk, effects: [...(Array.isArray(pk.effects) ? pk.effects : []), receipt] };
+  // a prediction spends nothing: the caller's carried state is read, never written
+  const scratch = isRecord(state) ? JSON.parse(JSON.stringify(state)) : {};
+  let out;
+  try { out = evaluateOnce(work, keys, sigOk, extraProtected, scratch, { id, invocation: invocationId }); }
+  catch (e) { return refuse(`malformed packet: it could not be evaluated (${e && e.name}: ${e && e.message})`); }
+  const r = out.find(x => x.id === invocationId);
+  return r ? mark(r, { decider: kid }) : refuse(`no result for ${invocationId}`);
+}
+function evaluateOnce(pk, keys, sigOk, extraProtected = [], state = {}, pre = null) {
   if (!pk || typeof pk !== "object" || Array.isArray(pk)) return [result("-", "unresolved", "I7", "packet is not a JSON object", null, [{ need: "well_formed_packet", ref: "-" }])];
   let bad = unsafeNumber(pk);
   if (bad) return allUnresolved(pk, `number outside the I-JSON range at ${bad}`); // spec 12.1
@@ -1092,6 +1185,10 @@ function evaluateOnce(pk, keys, sigOk, extraProtected = [], state = {}) {
   if (bad) return allUnresolved(pk, `malformed packet: ${bad}`); // spec 12.1 (v0.3)
   bad = packetShapeProblem(pk);
   if (bad) return allUnresolved(pk, `malformed packet: ${bad}`); // spec 5.2 (v0.3.40): record lists are arrays of objects
+  // AuthZEN binding, section 1.1: a predicted effect is the input to a pre-call evaluation (evaluatePredicted), never evidence
+  // of what executed, so a packet that carries one is refused here, whoever signed it
+  bad = pre === null ? predictedProblem(pk) : null;
+  if (bad) return allUnresolved(pk, `malformed packet: ${bad}`);
   const version = pk.amep_version ?? null;
   if (![null, "0.2", "0.3"].includes(version)) return allUnresolved(pk, `unsupported amep_version ${JSON.stringify(version)}`); // spec 16
   const v03 = version === "0.3";
@@ -1166,12 +1263,17 @@ function evaluateOnce(pk, keys, sigOk, extraProtected = [], state = {}) {
   // checkpoints are trusted as instruments.
   const poeCache = new Map();
   const verify = o => {
+    if (isPre(o)) return true;
     if (!verifyRaw(o)) return false;
     if (!v03 || !o || typeof o !== "object" || Array.isArray(o) || POE_EXEMPT.includes(o.kind)) return true;
     if (!poeCache.has(o)) poeCache.set(o, recordExisted(o));
     return poeCache.get(o);
   };
+  // AuthZEN binding, section 1.1: in a pre-call evaluation the predicted effect stands in for the receipt. It is nobody's
+  // signed record, so steps 10 to 12 (receipt present, signed, from an independent observer) are skipped for it
+  const isPre = o => pre !== null && isObj(o) && o.kind === "effect" && o.id === pre.id && o.invocation === pre.invocation;
   const verifyRaw = o => {
+    if (isPre(o)) return true;
     const ps = proofSet(o); if (ps) return ps.state === "ok";
     if (!o || typeof o !== "object" || !o.proof || o.proof.alg !== "Ed25519") return false;
     const pv = "v" in o.proof ? o.proof.v : 1;
@@ -2204,6 +2306,7 @@ function evaluateOnce(pk, keys, sigOk, extraProtected = [], state = {}) {
   });
 
   let pendingStatus = null;   // the first missing revocation status of the invocation being evaluated (spec 5.12 rule 3)
+  const statusBasesOf = new Map();   // spec 5.12 rule 3 (v0.3.65): invocation id -> [[what the status that cleared each action showed, its time in ms]]
   const relianceOf = new Map();   // spec 5.12.15 (v0.3.58): invocation id -> what each action relied on under the relying party's bound
   // spec 5.4.1 (v0.3.51), checked on the root mandate after 5.4's controller check, in an AMEP 0.3 packet. A breach of the
   // organisation's own signed rule is violated (I1), blamed on the issuer. A policy or review the evidence doesn't show is
@@ -2277,7 +2380,7 @@ function evaluateOnce(pk, keys, sigOk, extraProtected = [], state = {}) {
       const rel = weakest(relianceOf.get(id));   // spec 5.12.15 (v0.3.58): only on a result the whole evaluation reached
       if (pendingStatus) { pendingStatus.reliance = rel; throw pendingStatus; }
       out.push(result(id, "preserved", "-", why || notes.get(id) || "continuity preserved", null, [], windows.get(id) ?? null, ignoredOf.get(id),
-        withBound(bases.get(id) ? [...bases.get(id)].sort() : null, rel), null, null, rel, review.has(id)));
+        withBound(bases.get(id) ? [...bases.get(id)].sort() : null, rel), null, null, rel, review.has(id), weakestCoverage(statusBasesOf.get(id))));
     } catch (e0) {
       const e = pendingStatus && !(e0 instanceof Stop && e0.outcome === "violated") ? pendingStatus : e0;
       if (e instanceof Stop) out.push(result(id, e.outcome, e.invariant, e.reason, e.blame, e.gaps, null, ignoredOf.get(id), withBound(e.basis, e.reliance), e.notice,
@@ -2400,6 +2503,11 @@ function evaluateOnce(pk, keys, sigOk, extraProtected = [], state = {}) {
         : isObj(v) && Object.keys(v).join() === "required" && typeof v.required === "boolean";
       check(!ok, "unresolved", "I7", `${n.id}: ${m} is malformed`, { need: "well_formed_evidence", ref: n.id });
     }
+    // spec 5.16.2 (suite v0.3.66): conditions on what was delivered to the agent before a release
+    if ("exposure" in n) {
+      check(!v03, "unresolved", "I7", `${n.id}: exposure requires amep_version 0.3`, { need: "well_formed_evidence", ref: n.id });
+      check(!exposureOk(n.exposure), "unresolved", "I7", `${n.id}: exposure must be a non-empty list of {actions, not_delivered, with_untrusted?}`, { need: "well_formed_evidence", ref: n.id });
+    }
     // spec 5.14.1 (v0.3.32): the keys or operators that may rewrite a call's arguments in transit, per rewrite class
     if ("rewrite" in n) {
       check(!v03, "unresolved", "I7", `${n.id}: rewrite requires amep_version 0.3`, { need: "well_formed_evidence", ref: n.id });
@@ -2492,6 +2600,86 @@ function evaluateOnce(pk, keys, sigOk, extraProtected = [], state = {}) {
       }
     }
     pendingStatus = new Stop("unresolved", "I7", `the grant requires effect closure: ${why}`, { need: "effect_closure", ref: inv.id, cause, order: extra });
+  }
+
+  // spec 5.12.8: a call's interval, its own time give or take its key's skew, narrowed by time evidence of it from instruments
+  // of neither the call's party nor the other record's, in exact milliseconds.
+  function callInterval(inv, other) {
+    const parties = [operatorOf(inv), operatorOf(other)].filter(p => p !== null);
+    const [nb, na] = anchorsOf(inv, parties);
+    const t = toTime(inv.t), si = ownSkew(inv);
+    return [ms(Math.max(...nb.map(([v]) => v), t - si)), ms(Math.min(...na.map(([v]) => v), t + si))];
+  }
+  // spec 5.16.2 (suite v0.3.66): a call that went ahead under a grant's condition on exposure. A delivery an independent
+  // ingress observer signed, before the call, of what the condition excludes shows the release departs from the grant:
+  // violated (I5), blamed on the agent. Only that observer's account of the whole session, from every source, shows that
+  // nothing was delivered. Anything less is a gap, deferred: a missing record never shows non-delivery.
+  function deliveryCheck(inv, chain) {
+    const rid = inv.id, action = inv.declared.action;
+    const conds = chain.filter(n => Array.isArray(n.exposure)).flatMap(n => n.exposure).filter(c => c.actions.some(p => patMatch(action, p)));
+    if (!conds.length) return;
+    const pend = s => { if (pendingStatus === null) pendingStatus = s; };
+    const sess = isObj(inv.correlation) ? inv.correlation.session_ref : undefined;
+    if (!nonEmptyStr(sess)) {
+      pend(new Stop("unresolved", "I7", `${rid} is under a condition on exposure and names no session`, { need: "delivery_closure", ref: rid, cause: "no_session" }));
+      return;
+    }
+    const counting = [], own = [];
+    for (const z of Array.isArray(pk.delivery_closures) ? pk.delivery_closures : []) {
+      if (!(isObj(z) && z.kind === "delivery_closure" && z.session === sess && verify(z))) continue;
+      check(!deliveryClosureOk(z), "unresolved", "I7", `delivery closure ${showId(z.id)} is malformed`, { need: "well_formed_evidence", ref: showId(z.id) });
+      if (z.observed_by === inv.actor || actorSide(z, inv)) own.push(z); else counting.push(z);
+    }
+    const [lo, hi] = callInterval(inv, null);
+    // the deliveries each counting closure lists before the call or unordered against it, with its position
+    const listed = [];
+    for (const z of counting) {
+      const s = ms(ownSkew(z));
+      for (const x of z.deliveries) {
+        const t = ms(toTime(x.t));
+        if (t - s >= hi) continue;   // after the call: not read
+        listed.push([x, t + s < lo ? "before" : "unordered"]);
+      }
+    }
+    // rule 4: the closures whose window holds the whole session up to and including this call
+    const sessionCalls = (Array.isArray(pk.invocations) ? pk.invocations : []).filter(j => isObj(j) && isObj(j.correlation) && j.correlation.session_ref === sess);
+    const holdsSession = z => {
+      const s = ms(ownSkew(z)), f = ms(toTime(z.from)), e = ms(toTime(z.to));
+      if (f > ms(toTime(z.opened))) return false;
+      for (const j of sessionCalls) {
+        let jl, jh;
+        try { [jl, jh] = callInterval(j, z); } catch { return false; }
+        if (j !== inv && jl >= hi) continue;   // a call of the session after this one
+        if (!(jl >= f + s && jh < e - s)) return false;
+      }
+      return true;
+    };
+    const full = counting.filter(holdsSession);
+    const covered = full.length > 0 && subsumed(["*"], full.flatMap(z => z.covers));
+    for (const c of conds) {
+      const k = new Set(c.not_delivered);
+      const data = listed.filter(([x]) => (x.classes ?? []).some(d => k.has(d)));
+      const dataShown = data.some(([x, pos]) => x.outcome === "delivered" && pos === "before");
+      const untrustedShown = listed.some(([x, pos]) => x.outcome === "delivered" && x.integrity === "untrusted" && pos === "before");
+      const combined = c.with_untrusted === true;
+      check(dataShown && (untrustedShown || !combined), "violated", "I5",
+        `${rid} went ahead under a condition on exposure that a delivery closure shows broken: the agent was delivered `
+        + `${[...k].sort().join(", ")}` + (combined ? " and untrusted content" : "") + ` in session ${sess} before it`, { blame: "agent" });
+      const noData = !data.some(([x]) => x.outcome !== "withheld");
+      const noUntrusted = combined && listed.every(([x]) => x.outcome === "withheld" || x.integrity === "trusted");
+      if (covered && (noData || noUntrusted)) continue;
+      if (!counting.length && own.length)
+        pend(new Stop("unresolved", "I10", `only a delivery closure from the actor's side accounts for session ${sess}`, { need: "independent_observer", ref: rid }));
+      else if (!counting.length)
+        pend(new Stop("unresolved", "I7", `no delivery closure that counts accounts for session ${sess}`, { need: "delivery_closure", ref: rid, cause: "missing" }));
+      else if (!covered)
+        pend(new Stop("unresolved", "I7", `the delivery closures for session ${sess} don't cover the whole session up to ${rid} from every source`,
+          { need: "delivery_closure", ref: rid, cause: "not_covering" }));
+      else
+        pend(new Stop("unresolved", "I7", `a delivery in session ${sess} is unknown, unlabelled or unordered against ${rid}`,
+          { need: "delivery_closure", ref: rid, cause: "uncertain" }));
+      return;
+    }
   }
 
   // spec 5.16.1: where a call lies against a segment's window, on the interval of spec 5.12.8: its own time give or take its
@@ -2675,7 +2863,8 @@ function evaluateOnce(pk, keys, sigOk, extraProtected = [], state = {}) {
       check(!ok || (ctl !== null && ctl !== inv.actor), "unresolved", "I7", `${id}: actor_proof does not verify, or its key is not the actor's`,
         { need: "actor_signature", ref: id });
     }
-    const closureRequired = closureAndStateMembers(inv, chain);
+    // a closure is an independent observer's account of what executed (step 14b): before execution there is none to ask for
+    const closureRequired = pre !== null && pre.invocation === inv.id ? (closureAndStateMembers(inv, chain), false) : closureAndStateMembers(inv, chain);
     if (!interp || !["curated", "customer"].includes(interp.source)) {
       // spec 5.7 (v0.3.19): without an approved interpretation, what the call declared is not established, but what an
       // independent observer recorded is. An effect outside the grant on such a receipt is a violation however the call
@@ -3139,10 +3328,26 @@ function evaluateOnce(pk, keys, sigOk, extraProtected = [], state = {}) {
       const node = byId.get(s.target), rv = node && node.revocation && typeof node.revocation === "object" && !Array.isArray(node.revocation) ? node.revocation : {};
       return v03 && !("standing" in s) && rv.status_watermark === "required";
     };
+    // spec 5.12 rule 3 (v0.3.65), from Tejaswi Naidu (AuthZEN list): an answer that says how far its data reached is never worse
+    // off than the same answer saying nothing. Without the requirement both are read on as_of, and data_through only says, in the
+    // result's status_basis, what the answer showed; with it, neither counts unless its data reached the action.
     const fresh = (s, t, timed, asGiven = false) => {
-      if (!asGiven && v03 && "data_through" in s) return freshAt(toTime(s.data_through), s, t, timed);
-      if (!asGiven && watermarkRequired(s)) return { ok: false };
+      if (!asGiven && watermarkRequired(s)) return "data_through" in s ? freshAt(toTime(s.data_through), s, t, timed) : { ok: false };
       return freshAt(toTime(s.as_of), s, t, timed);
+    };
+    // spec 5.12 rule 3 (v0.3.65): what a status shows about its records at an action, on the two clocks and the bound rule 3 uses.
+    // Muntaser Syed (relayed by Iman Schrock): keep the clocks' margin with the result, so data behind the action whatever the
+    // clocks (newer records needed) is told apart from data within their bound (a tighter bound would do).
+    const coverage = (s, t, timed) => {
+      if (!(v03 && "data_through" in s)) return ["cutoff_unknown", {}];
+      const d = toTime(s.data_through), f = freshAt(d, s, t, timed), need = f.need ?? 0;
+      const cov = f.ok ? "covered" : (need > 0 ? ms(t) - ms(d) > ms(need) : d < t) ? "data_behind" : "data_within_clocks";
+      return [cov, { data_through: s.data_through, ...(f.order ?? {}) }];
+    };
+    // the best coverage among statuses; among equals the latest data_through, then the latest as_of
+    const bestStatus = (cands, t, timed) => {
+      const key = s => [COVERAGE_RANK[coverage(s, t, timed)[0]], v03 && "data_through" in s ? ms(toTime(s.data_through)) : -1, ms(toTime(s.as_of))];
+      return cands.map(s => [s, key(s)]).sort((a, b) => a[1][0] - b[1][0] || a[1][1] - b[1][1] || a[1][2] - b[1][2]).at(-1)[0];
     };
     const freshAt = (a, s, t, timed) => {
       if (sameOperator(s, timed)) return { ok: a >= t };
@@ -3155,28 +3360,37 @@ function evaluateOnce(pk, keys, sigOk, extraProtected = [], state = {}) {
       const look = (list, c, label) => {
         if (pendingStatus !== null) return;
         const checks = list.filter(s => s.target === c.id).map(s => [s, fresh(s, t, timed)]);
+        const at = timed === inv ? timed.t : (timed.executed || {}).t;   // the action's time as it gives it
         if (checks.some(([, f]) => f.ok)) {
           // spec 5.12.12 (v0.3.33): where a status names its source, the result says which source it rested on
           for (const [s, f] of checks) if (f.ok && v03 && Object.hasOwn(s, "source")) {
             if (!bases.has(id)) bases.set(id, new Set()); bases.get(id).add(`status_source:${sourceOf(s)}:${kidOf(s)}`);
           }
+          // spec 5.12 rule 3 (v0.3.65), Tejaswi Naidu: what the status that cleared this action showed about its records
+          if (v03 && label === "revocation status") {
+            const s = bestStatus(checks.filter(([, f]) => f.ok).map(([x]) => x), t, timed);
+            const [cov, extra] = coverage(s, t, timed);
+            if (!statusBasesOf.has(id)) statusBasesOf.set(id, []);
+            statusBasesOf.get(id).push([{ coverage: cov, ref: c.id, status: typeof s.id === "string" ? s.id : digest(s), as_of: s.as_of, action_t: at, ...extra }, ms(t)]);
+          }
           return;
         }
-        // spec 5.12 rule 3 (v0.3.65): an answer given after the action whose data stops before it (data_behind), or that gives
-        // no watermark where the grant requires one (watermark_missing), says why it didn't count
-        for (const [s] of checks) {
-          if (!fresh(s, t, timed, true).ok) continue;
-          if (v03 && "data_through" in s) {
-            pendingStatus = new Stop("unresolved", "I7", `${label} for ${c.id} was given after ${what}, but its data reaches only to ${s.data_through}: `
-              + `that it reflects the state at ${what} is not established`, { need: "revocation_status", ref: c.id, cause: "data_behind",
-              order: { data_through: s.data_through, as_of: s.as_of } });
-            return;
-          }
-          if (watermarkRequired(s)) {
+        // spec 5.12 rule 3 (v0.3.65): under a grant that requires a watermark, an answer given after the action that doesn't show
+        // its data reached it says why: within the clocks' bound, behind it, or silent (watermark_missing), in that order, so an
+        // answer that admits its cutoff is never reported below one that says nothing. The numbers go with the gap.
+        const given = checks.filter(([s]) => fresh(s, t, timed, true).ok).map(([s]) => s);
+        if (given.length && watermarkRequired(given[0])) {
+          const honest = given.filter(s => "data_through" in s);
+          if (honest.length) {
+            const s = bestStatus(honest, t, timed), [cov, extra] = coverage(s, t, timed);
+            pendingStatus = new Stop("unresolved", "I7", `${label} for ${c.id} was given after ${what}, but its data reaches only to ${s.data_through}`
+              + (cov === "data_within_clocks" ? ", within the clocks' bound of it" : "") + `: that it reflects the state at ${what} is not established`,
+              { need: "revocation_status", ref: c.id, cause: cov, order: { ...extra, as_of: s.as_of, action_t: at } });
+          } else {
             pendingStatus = new Stop("unresolved", "I7", `${c.id} requires its ${label} to say how far its data reached, and the one given after ${what} says none`,
               { need: "revocation_status", ref: c.id, cause: "watermark_missing" });
-            return;
           }
+          return;
         }
         const near = checks.find(([, f]) => f.near && f.order);
         pendingStatus = near
@@ -3500,6 +3714,23 @@ function evaluateOnce(pk, keys, sigOk, extraProtected = [], state = {}) {
       const ref = inv.approval_ref, a = typeof ref === "string" ? obj(ref) : undefined;
       if (v03 && a && a.kind === "approval" && a.spent_at === "dispatch") approvalUse[ref] ??= [id, "dispatch"];
     };
+    // spec 5.14.3 (v0.3.61), from VoiceScapee's and taheri-h's reference-form cases (google-agentic-commerce/AP2#405): a record
+    // bound to this call by its digest that names the call by an identifier the call doesn't list is its signer's own signed
+    // record contradicting itself, as two calls at one seq (10.2.1) or a forked state stream (10.7.1) are.
+    if (v03) {
+      check("call_refs" in inv && !callRefsOk(inv.call_refs), "unresolved", "I7", `${id}: call_refs must be a non-empty list of distinct <rule>:<value> identifiers`,
+        { need: "well_formed_evidence", ref: id });
+      for (const o of [...effects.filter(x => isObj(x) && x.invocation === id), ...stmts]) {
+        if (!("call_refs" in o)) continue;
+        check(!callRefsOk(o.call_refs), "unresolved", "I7", `${showId(o.id)}: call_refs must be a non-empty list of distinct <rule>:<value> identifiers`,
+          { need: "well_formed_evidence", ref: showId(o.id) });
+        if (Array.isArray(inv.call_refs) && o.invocation_digest === invDigest && verify(o)) {
+          const extra = o.call_refs.filter(x => !inv.call_refs.includes(x));
+          check(extra.length > 0, "violated", "I7", `${showId(o.id)}, bound to ${id} by its digest, names it ${extra[0]}, which the call doesn't list: its signer's own record contradicts itself`,
+            { blame: "server" });
+        }
+      }
+    }
     const notExecuted = stmts.some(c => c.disposition === "not_executed");
     const sentArgs = inv.args_digest;
     // spec 5.14.1 (v0.3.32): the signed rewrite chain, in-toto's link chaining (each step signs what it received and what it
@@ -3645,7 +3876,7 @@ function evaluateOnce(pk, keys, sigOk, extraProtected = [], state = {}) {
       check(badReceipt !== null, "unresolved", "I7", `receipt ${showId(e.id)}: ${badReceipt}`, { need: "well_formed_evidence", ref: showId(e.id) });
       check(typeof e.observed_by !== "string", "unresolved", "I7", `receipt ${e.id ?? "?"} names no observer`, { need: "receipt_observer", ref: showId(e.id) });
       check("invocation_digest" in e && e.invocation_digest !== invDigest, "unresolved", "I7", `receipt ${e.id ?? "?"} is bound to a different invocation (invocation_digest mismatch)`, { need: "receipt_binding", ref: showId(e.id) });
-      if (highImpact) {
+      if (highImpact && !isPre(e)) {
         check(!inv.actor, "unresolved", "I10", "actor not recorded; observer independence cannot be shown", { need: "actor", ref: id });
         if (e.observed_by === inv.actor || actorSide(e, inv)) admission(e, inv, claims, intent ? [...chain, intent] : chain);
         const corr = (e.observed_by === inv.actor || e.assurance === "L0" || actorSide(e, inv) || payeeSide(e, inv) || hopSide(e, inv)) && corroborated(e);
@@ -3668,7 +3899,8 @@ function evaluateOnce(pk, keys, sigOk, extraProtected = [], state = {}) {
       // liveness at each effect's own time (spec 8 I6, v0.3): authority must still be in force when the effect occurs,
       // not only when it was invoked. Proposed by Cliff Singletary on audit@ietf.org, 19 Nov 2026.
       liveness(toTime(x.t), `effect ${e.id ?? "?"}`, e);
-      freshStatus(toTime(x.t), `effect ${e.id ?? "?"}`, e);
+      // before execution no status can postdate the effect (rule 3 at the effect): the call's own time decides freshness
+      if (!isPre(e)) freshStatus(toTime(x.t), `effect ${e.id ?? "?"}`, e);
       if ("mediated" in inv) check(canon(x) !== canon(inv.mediated), "violated", "I2", "executed differs from mediated effect", rb("server"));
       else check(!withinDeclared(x, inv, v03), "violated", "I2",
         v03 && "scope" in inv.declared ? "executed outside the call's declared scope" : "declared != executed", rb("server"));
@@ -3768,7 +4000,11 @@ function evaluateOnce(pk, keys, sigOk, extraProtected = [], state = {}) {
       check(k < c.effect_count, "unresolved", "I7", `call statement promises ${c.effect_count} receipts from ${c.observed_by}, ${k} present (lost or withheld)`, { need: "receipt", ref: id });
     }
     // 14b. effect closure (spec 5.16, v0.3.26)
-    if (v03) closureReconcile(inv, mine, stmts, effectsOf, claims, closureRequired, invDigest);
+    if (v03) {
+      closureReconcile(inv, mine, stmts, effectsOf, claims, closureRequired, invDigest);
+      // 14c. conditions on exposure (spec 5.16.2, suite v0.3.66), for a call that went ahead
+      if (effectsOf.length) deliveryCheck(inv, chain);
+    }
     if (hasApproval) {
       // spec 12.4.1 (v0.3.28): an approval signed by a key whose interval ends needs proof it existed before the end
       check(isObj(ap) && v03 && verifyRaw(ap) && !verify(ap), "unresolved", "I7",

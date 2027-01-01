@@ -10,14 +10,15 @@ export const KINDS = {
   verdict: { name: 'The check', icon: 'M12 3 4.500 6v5.500c0 4.500 3 8 7.500 9.500 4.500-1.500 7.500-5 7.500-9.500V6zM8.500 12l2.500 2.500 4.500-5' },
 };
 
-const TIMES = ['t', 'nbf', 'exp', 'expiry', 'as_of', 'data_through', 'revoked_at'];
+const TIMES = ['t', 'nbf', 'exp', 'expiry', 'as_of', 'data_through', 'revoked_at', 'action_t'];
 const PLAIN = {
   principal: 'who gives it', issuer: 'who signs for them', subject_agent: 'to this agent', ceiling: 'nothing more serious than this', nbf: 'from', exp: 'until', expiry: 'until', status_ref: 'where to ask whether it still stands',
   authority_ref: 'under this permission', approval_ref: 'with this approval', interpretation_ref: 'read like this', actor: 'the agent', effect: 'how serious it is', observed_by: 'who saw it', invocation_digest: 'for exactly this request',
-  effect_digest: 'for exactly this action', approver: 'who approved it', presence: 'how they were there', kid: 'whose key', sig: 'the signature over this record', target: 'about this permission', phase: 'when it was decided', reason: 'why', released: 'data that went out',
+  effect_digest: 'for exactly this action', approver: 'who approved it', presence: 'how they were there', kid: 'whose key', sig: 'the signature over this record', target: 'about this permission', phase: 'when it was decided', reason: 'why', released: 'data that went out', skipped: 'what only a receipt can show', action_t: 'when the money left', margin: 'how far apart, in seconds', bound: 'how far both clocks may be off together, in seconds', clock_skew: 'how far this clock may be off, in seconds',
   recipient: 'to whom', operator: 'who holds this key', roles: 'what it may sign', limits: 'how much', standing: 'whether the person may still give it', disposition: 'what became of the call', invocation: 'which request',
 };
 const MARKED = {
+  status_watermark: 'an answer has to say how far its data had reached', predicted: 'judged before it happened', cause: 'why it stays open', coverage: 'whether the data reaches past the payment',
   actions: 'what it may do', resources: 'on what', action: 'what', resource: 'on what', t: 'when', as_of: 'when the answer was given', data_through: 'how far its data had reached', revoked_at: 'when it was taken back',
   outcome: 'what was found', invariant: 'the rule that decided it', mode: 'what was done about it',
 };
@@ -87,7 +88,7 @@ export function cardsOf({ packet, keys, signers, found, words }) {
     const back = one.revoked_at !== undefined || (one.standing !== undefined && one.standing !== 'in_force');
     put(AFTER, `status-${i}`, {
       kind: 'status', from: 'AMEP: status', title: 'Does the permission still stand?', at: clock(one.as_of), badges: badges(one),
-      then: back ? `Not any more${one.revoked_at === undefined ? '' : `: it ended${clock(one.revoked_at) ? ` at ${clock(one.revoked_at)}` : ''}`}.` : one.data_through === undefined ? `Yes, as far as was known${clock(one.as_of) ? ` at ${clock(one.as_of)}` : ''}.` : `Yes, but from data that only reaches ${clock(one.data_through) ?? 'some earlier time'}.`,
+      then: back ? `Not any more${one.revoked_at === undefined ? '' : `: it ended${clock(one.revoked_at) ? ` at ${clock(one.revoked_at)}` : ''}`}.` : one.data_through === undefined ? `Yes, as far as was known${clock(one.as_of) ? ` at ${clock(one.as_of)}` : ''}.` : `Yes, from data that reaches ${clock(one.data_through) ?? 'some earlier time'}.`,
       parts: [...(where ? [{ title: 'Request', value: { GET: where } }] : []), { title: 'Response', value: one }],
     });
   });
@@ -100,12 +101,12 @@ export function cardsOf({ packet, keys, signers, found, words }) {
   }));
 
   const ids = Object.fromEntries(Object.entries(packet).filter(([, value]) => Array.isArray(value)).map(([name, value]) => [name, value.map((one) => one?.id ?? one?.kind ?? 'unnamed')]));
-  const { outcome, invariant, reason } = found;
+  const { outcome, invariant, reason, gaps, status_basis, predicted, skipped } = found;
   put('The check', 'verdict', {
-    kind: 'verdict', from: 'The AMEP verifier, in this browser', title: capital(outcome), then: words, badges: [{ text: capital(outcome), tone: TONES[outcome] }],
+    kind: 'verdict', from: 'The AMEP verifier, in this browser', title: predicted ? `Before it happens: ${outcome}` : capital(outcome), then: words, badges: [{ text: capital(outcome), tone: TONES[outcome] }, ...(predicted ? [{ text: 'A prediction' }] : [])],
     parts: [
-      { title: 'Request: the packet and the keys', value: { packet: ids, keys: Object.fromEntries(Object.entries(keys).map(([kid, { roles, operator }]) => [kid, { roles, operator }])) } },
-      { title: 'Response', value: { outcome, ...(invariant ? { invariant } : {}), reason } },
+      { title: 'Request: the packet and the keys', value: { packet: ids, keys: Object.fromEntries(Object.entries(keys).map(([kid, { roles, operator, clock_skew }]) => [kid, { roles, operator, clock_skew }])) } },
+      { title: 'Response', value: { outcome, ...(invariant ? { invariant } : {}), reason, ...(predicted ? { predicted, skipped } : {}), ...(gaps?.length ? { gaps } : {}), ...(status_basis ? { status_basis } : {}) } },
     ],
   });
   return cards;

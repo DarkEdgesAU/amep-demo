@@ -27,7 +27,7 @@
   </div>
   <div id="verdict" role="status"><strong id="outcome" class="stamp">Checking</strong><p id="plain"></p>
     <p id="proposal" hidden>AMEP 0.3.10, the released version, <b id="released"></b>: it reads when an answer was given, and not how far its data had reached. The verdict above follows
-    a <a href="https://github.com/stafordtituss/amep/pull/328">proposed change to AMEP</a> that is still under review and may change. The case is Iman Schrock's.</p></div>
+    a <a href="https://github.com/stafordtituss/amep/pull/328">proposed change to AMEP</a> that is still under review and may change. Here Dana's approval asks for that to be said. The case is Iman Schrock's.</p></div>
 </section>
 
 <section id="cases" aria-labelledby="cases-title">
@@ -69,6 +69,21 @@
   <p id="words" class="words" role="status"></p>
 </section>
 
+<section id="reach" aria-labelledby="reach-title">
+  <h2 id="reach-title">How far did the answer's data reach?</h2>
+  <p>Another evening. The money leaves at 10:07:00 PM, and Dana never takes it back. At 10:07:30 the company says that the approval still stands. Its answer also says how far its data had reached. Only that
+  time changes here: everything else in the records stays the same. Each clock may be two seconds off.</p>
+  <div class="ask"><h3 id="reach-moment-title">When you look</h3><div id="reach-moments" class="choices" role="group" aria-labelledby="reach-moment-title"></div></div>
+  <div class="ask" id="reach-cutoff"><h3 id="reach-cutoff-title">The data reaches</h3><div id="reach-cutoffs" class="choices" role="group" aria-labelledby="reach-cutoff-title"></div></div>
+  <div class="ask" id="reach-platform" hidden><h3 id="reach-platform-title">Who runs the agent's platform</h3><div id="reach-platforms" class="choices" role="group" aria-labelledby="reach-platform-title"></div></div>
+  <div id="reach-found">
+    <div role="status"><strong id="reach-outcome" class="stamp">Checking</strong> <span id="reach-predicted" hidden>A prediction</span><p id="reach-plain"></p>
+      <p id="reach-released" hidden>AMEP 0.3.10, the released version, says preserved here. It doesn't read how far the data had reached.</p></div>
+    <ul id="reach-tickets" aria-label="Who still has a question to answer"></ul>
+  </div>
+  <div id="reach-cards"></div>
+</section>
+
 <section aria-labelledby="examples-title">
   <h2 id="examples-title">The same check on other agents</h2>
   <p>These examples come from the AMEP project. Their records were signed there, with test keys, and your browser checks them here. What the agent did is different each time. The questions are the same: who allowed it,
@@ -99,7 +114,7 @@
     <dt>Violated</dt><dd>They show that it didn't, and which rule it broke.</dd>
     <dt>Unresolved</dt><dd>They don't show either. That isn't a pass. Dana's approval names an address where its status can be asked for, so a withdrawal that is left out leaves a gap that can be seen.</dd>
   </dl>
-  <p>Each clock may be a second off, so two things closer together than about two seconds have no order that can be proved. Try it: put the payment right beside the withdrawal.</p>
+  <p>In the seven evenings each clock may be a second off, so two things closer together than about two seconds have no order that can be proved. Try it: put the payment right beside the withdrawal.</p>
   <p>Records only cover what somebody recorded. A payment that nobody wrote down isn't in the packet, and a signature shows who said something, not that it is true.</p>
 </section>
 </main>
@@ -107,12 +122,14 @@
 <footer>
   <p>Dana, the company and the bank are made up, and so are the people and systems in the other examples. No money moves. Your browser makes the keys for the payment, signs its records, and checks everything itself. Nothing you do here is sent anywhere.</p>
   <p>The records and the check follow the <a href="https://github.com/stafordtituss/amep">Agentic Mandate Evidence Protocol (AMEP)</a> by Staford Titus Selvaraj. This page uses the published package
-  <code>@stafordtituss/amep</code> 0.3.10 and examples from the same version, unchanged. Only for an answer that says how far its data had reached, it uses the verifier from
-  <a href="https://github.com/stafordtituss/amep/pull/328">pull request 328</a>, which isn't released. Both are under the <a href="amep/LICENSE.txt">Apache License 2.0</a> (<a href="amep/NOTICE.txt">NOTICE</a>). It is an independent demonstration, and isn't certified or endorsed by the AMEP project.</p>
+  <code>@stafordtituss/amep</code> 0.3.10 and examples from the same version, unchanged. Only for how far an answer's data had reached, and for a payment that
+  hasn't happened, it uses that verifier with three open pull requests put together: <a href="https://github.com/stafordtituss/amep/pull/314">314</a>, <a href="https://github.com/stafordtituss/amep/pull/328">328</a> and
+  <a href="https://github.com/stafordtituss/amep/pull/330">330</a>. They aren't released and may change. Both are under the <a href="amep/LICENSE.txt">Apache License 2.0</a> (<a href="amep/NOTICE.txt">NOTICE</a>). It is an independent demonstration, and isn't certified or endorsed by the AMEP project.</p>
   <p>The question comes from a <a href="https://github.com/openid/authzen/issues/746">discussion in the OpenID AuthZEN working group</a>, and so does the case of the late answer from old data, which Iman Schrock raised there.</p>
 </footer>
 <noscript><p>This page checks signatures in your browser, so it needs JavaScript.</p></noscript>
 <script type="module" src="app.js"></script>
+<script type="module" src="reach.js"></script>
 <script type="module" src="more.js"></script>
 </body>
 </html>

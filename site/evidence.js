@@ -18,14 +18,14 @@ const PARTIES = {
   bank: { roles: ['observer'], operator: 'the bank' },
 };
 
-/** New keys for each visit. The private halves cannot be read, not even by this page. */
-export async function makeKeys() {
+/** New keys for each visit. The private halves cannot be read, not even by this page. `skew` is how far each party's clock may be off, in seconds. */
+export async function makeKeys(skew = 1) {
   const keys = {};
   const published = {};
   for (const [kid, { roles, operator }] of Object.entries(PARTIES)) {
     const pair = await crypto.subtle.generateKey({ name: 'Ed25519' }, false, ['sign', 'verify']);
     keys[kid] = pair.privateKey;
-    published[kid] = { kid, alg: 'Ed25519', x: hex(await crypto.subtle.exportKey('raw', pair.publicKey)), roles, operator, clock_skew: 1 };
+    published[kid] = { kid, alg: 'Ed25519', x: hex(await crypto.subtle.exportKey('raw', pair.publicKey)), roles, operator, clock_skew: skew };
   }
   const sign = async (kid, record) => {
     const body = { ...stripProof(record), proof: { kid, alg: 'Ed25519', v: 2 } };
@@ -35,15 +35,21 @@ export async function makeKeys() {
   return { sign, published };
 }
 
+/** What Dana signs. With `reach` it also asks that an answer about it says how far its data had reached. */
+function approval(reach) {
+  const made = sdk.mandate('dana-lets-the-agent-pay', 'person:dana', sdk.claims(['pay'], [`${ACCOUNT}/*`], 'financial', START + 86400, { nbf: START }), {
+    issuer: 'https://company.example', subjectAgent: 'agent:payments', statusRef: 'https://company.example/status/dana-lets-the-agent-pay',
+  });
+  return reach ? { ...made, revocation: { ...made.revocation, status_watermark: 'required' } } : made;
+}
+
 /**
  * story: { withdrawn?: seconds, sent, paid?: seconds, refused, saw: 'bank' | 'gateway', told: 'all' | 'nothing' | 'old' | 'behind' }
  * `told` is what the packet says of the withdrawal: all of it, nothing, only a true status from a minute before, or a late one from data that old.
  */
 export async function makePacket({ sign }, story) {
   const at = (seconds) => START + seconds;
-  const mandate = await sign('company', sdk.mandate('dana-lets-the-agent-pay', 'person:dana', sdk.claims(['pay'], [`${ACCOUNT}/*`], 'financial', at(86400), { nbf: at(0) }), {
-    issuer: 'https://company.example', subjectAgent: 'agent:payments', statusRef: 'https://company.example/status/dana-lets-the-agent-pay',
-  }));
+  const mandate = await sign('company', approval(story.told === 'behind'));
   const invocation = await sign('platform', sdk.invocation('payment-order-1', mandate.id, 'reading', at(story.sent), 'pay', `${ACCOUNT}/invoice-1042`, 'financial', { actor: 'agent:payments' }));
   const records = [mandate, invocation, await sign('platform', sdk.interpretation('reading', 'demo', '1'))];
   if (story.refused) records.push(await sign('platform', sdk.decision(invocation.id, 'violated', 'deny', 'pre_execution', { id: 'refusal-1', invariant: 'I6', reason: 'Dana took it back' })));
@@ -62,9 +68,51 @@ export async function makePacket({ sign }, story) {
   return sdk.packet(records, { amepVersion: '0.3', pinnedAdapters: { demo: '1' } });
 }
 
-/** Whether a status says how far its data had reached. The released AMEP doesn't read that yet: stafordtituss/amep#328 proposes it. */
+/** 10:07:00, when the money leaves, and 10:07:30, when the company answers that Dana's approval still stands. Nobody takes it back. */
+export const PAID = 420;
+const ANSWERED = 450;
+/** How far the data behind that answer had reached, and what the verifier says about it once the bank's receipt is there. */
+export const REACHES = [
+  { name: '10:06:55', reach: PAID - 5, expect: 'unresolved I7', cause: 'data_behind' },
+  { name: '10:07:00', reach: PAID, expect: 'unresolved I7', cause: 'data_within_clocks' },
+  { name: '10:07:05', reach: PAID + 5, expect: 'preserved' },
+  { name: 'It doesn\'t say', reach: null, expect: 'unresolved I7', cause: 'watermark_missing' },
+];
+/** Who runs the agent's platform, and decides before the payment. Both ask the company at 10:07:00. The company's own platform has the company's clock. */
+export const PLATFORMS = [
+  { name: 'The company itself', operator: 'the company', expect: 'preserved' },
+  { name: 'Another firm', operator: 'the platform firm', expect: 'unresolved I7' },
+];
+
+/**
+ * One payment, looked at three times: `before` it, when it is `paid`, and when the bank's receipt is `in`, at 10:08. Only `reach` changes the company's answer.
+ * Before it there is no receipt, so `predicted` is what the payment is expected to be. It goes beside the records and is never one of them.
+ */
+export async function makeMoment({ sign, published }, { moment, reach, operator = 'the company' }) {
+  const at = (seconds) => START + seconds;
+  const mandate = await sign('company', approval(true));
+  const invocation = await sign('platform', sdk.invocation('payment-order-1', mandate.id, 'reading', at(PAID), 'pay', `${ACCOUNT}/invoice-1042`, 'financial', { actor: 'agent:payments' }));
+  const body = sdk.effectBody('pay', `${ACCOUNT}/invoice-1042`, 'financial', at(PAID));
+  const answer = moment === 'before' ? { as_of: PAID, reach: PAID } : { as_of: ANSWERED, reach };
+  const records = [
+    mandate, invocation, await sign('platform', sdk.interpretation('reading', 'demo', '1')),
+    await sign('company', { ...sdk.status(mandate.id, at(answer.as_of), { id: 'status-1' }), ...(answer.reach === null ? {} : { data_through: at(answer.reach) }) }),
+  ];
+  if (moment === 'in') records.push(await sign('bank', sdk.effect('money-left-1', invocation.id, 'bank', 'L3', body, { invocationDigest: digest(invocation) })));
+  return {
+    packet: sdk.packet(records, { amepVersion: '0.3', pinnedAdapters: { demo: '1' } }), published: { ...published, platform: { ...published.platform, operator } },
+    ...(moment === 'before' ? { predicted: { invocation: invocation.id, body, decider: 'platform' } } : {}),
+  };
+}
+
+/** Whether the records use something that the released AMEP doesn't read yet: how far an answer's data had reached (stafordtituss/amep#328). */
 export const needsProposal = (packet) => Array.isArray(packet?.statuses) && packet.statuses.some((one) => one && typeof one === 'object' && 'data_through' in one);
-export const proposal = () => import('./amep/core-pr328.mjs');
+/** The released verifier with three proposals for it. `predicted` has it judge a payment that hasn't happened (stafordtituss/amep#314). */
+export async function proposal(predicted) {
+  const proposed = await import('./amep/core-proposals.mjs');
+  if (!predicted) return proposed;
+  return { ...proposed, evaluate: (packet, keys, fits) => [proposed.evaluatePredicted(packet, predicted.invocation, predicted.body, keys, fits, { decider: predicted.decider })] };
+}
 
 /** The verifier's own answer, and whether each signature `fits`. Its core asks for each signature at once, and WebCrypto answers later, so they are all checked first. */
 export async function check(packet, published, { evaluate, verdict } = released) {
@@ -86,7 +134,8 @@ export async function check(packet, published, { evaluate, verdict } = released)
   const { outcome, invariant } = verdict(results);
   const decided = results.find((r) => r.outcome === outcome && (r.invariant ?? null) === (invariant ?? null));
   const fits = (record) => { const key = Object.hasOwn(published, record.proof?.kid ?? '') ? published[record.proof.kid] : undefined; return Boolean(key) && good.has(name(record, key)); };
-  return { outcome, invariant: outcome === 'preserved' ? undefined : invariant, reason: decided?.reason, fits };
+  const { gaps, status_basis, predicted, skipped } = decided ?? {};
+  return { outcome, invariant: outcome === 'preserved' ? undefined : invariant, reason: decided?.reason, gaps, status_basis, predicted, skipped, fits };
 }
 
 /** The seven cases. 10:04:50 is 290 seconds after 10:00. */

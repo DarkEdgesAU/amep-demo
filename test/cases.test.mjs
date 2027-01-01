@@ -4,7 +4,8 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { cardsOf } from '../site/cards.js';
 import { EXAMPLES } from '../site/examples.js';
-import { CASES, check, makeKeys, makePacket, needsProposal, proposal } from '../site/evidence.js';
+import { CASES, PLATFORMS, REACHES, check, makeKeys, makeMoment, makePacket, needsProposal, proposal } from '../site/evidence.js';
+import { inWords, tickets } from '../site/reachWords.js';
 
 const keys = await makeKeys();
 const found = async (packet, published = keys.published) => { const v = await check(packet, published, needsProposal(packet) ? await proposal() : undefined); return [v.outcome, v.invariant].filter(Boolean).join(' '); };
@@ -33,6 +34,44 @@ test('the proposal says the same of every other case', async () => {
     assert.equal([outcome, invariant].filter(Boolean).join(' '), expect, name);
   }
 });
+const at = async (what, by = proposal) => {
+  const clocks = await makeKeys(2);
+  const { packet, published, predicted } = await makeMoment(clocks, what);
+  return { packet, predicted, ...(await check(packet, published, await by(predicted))) };
+};
+const short = ({ outcome, invariant }) => [outcome, invariant].filter(Boolean).join(' ');
+for (const { name, reach, expect, cause } of REACHES) test(`paid at 10:07, and the data reaches: ${name}`, async () => {
+  const found = await at({ moment: 'in', reach });
+  assert.equal(short(found), expect);
+  assert.equal(found.gaps.find((gap) => gap.cause)?.cause, cause);
+  // The released version doesn't read it, whatever it says.
+  assert.equal(short(await at({ moment: 'in', reach }, async () => undefined)), 'preserved');
+  const [bank, company] = tickets({ moment: 'in', outcome: found.outcome });
+  assert.deepEqual([bank.open, company.open], [undefined, expect !== 'preserved']);
+  assert.ok(inWords({ moment: 'in', reach: name, outcome: found.outcome, cause }));
+});
+test('only how far the data reached differs between them', async () => {
+  const clocks = await makeKeys(2);
+  const packets = await Promise.all(REACHES.map(({ reach }) => makeMoment(clocks, { moment: 'in', reach })));
+  const rest = packets.map(({ packet }) => JSON.stringify({ ...packet, statuses: packet.statuses.map(({ data_through: _reach, proof: _proof, ...one }) => one) }));
+  assert.equal(new Set(rest).size, 1);
+});
+test('10:07 and then 10:08: the receipt closes the bank\'s question, and not the company\'s', async () => {
+  const { reach } = REACHES[1];
+  const [paid, receipt] = [await at({ moment: 'paid', reach }), await at({ moment: 'in', reach })];
+  assert.deepEqual([paid, receipt].map(({ outcome, gaps }) => [outcome, gaps[0].need, gaps[0].cause]), [['unresolved', 'receipt', undefined], ['unresolved', 'revocation_status', 'data_within_clocks']]);
+  assert.deepEqual(tickets({ moment: 'paid', outcome: 'unresolved' }).map(({ open }) => open), [true, true]);
+});
+for (const { name, operator, expect } of PLATFORMS) test(`before the payment, on the platform of: ${name}`, async () => {
+  const found = await at({ moment: 'before', operator });
+  assert.equal(short(found), expect);
+  assert.equal(found.predicted, true);
+  assert.ok(found.skipped.includes('receipt_present'));
+  assert.equal(found.packet.effects, undefined, 'what is expected is never one of the records');
+  const cards = cardsOf({ packet: found.packet, keys: {}, signers: {}, found, words: '' });
+  assert.match(cards.at(-1).title, /^Before it happens: /);
+  assert.ok(cards.at(-1).badges.some(({ text }) => text === 'A prediction'));
+});
 test('a changed record no longer counts, whichever it is', async () => {
   const packet = await packetOf(CASES[1].story);
   const late = structuredClone(packet);
@@ -56,7 +95,7 @@ test('the cards: a request with what came back, and a question that nobody answe
   assert.deepEqual(of(refused, 'request')[0].parts[1].value.map((one) => one.kind), ['decision', 'effect']);
   assert.match(of(refused, 'request')[0].then, /^It was refused\. What came of it is signed by/);
   assert.equal(of(await cardsFor('Withdrawal left out'), 'status')[0].badges[0].text, 'No answer');
-  assert.match(of(await cardsFor('A late answer, from old data'), 'status')[0].then, /from data that only reaches 10:04:00/);
+  assert.match(of(await cardsFor('A late answer, from old data'), 'status')[0].then, /from data that reaches 10:04:00/);
   const changed = await cardsFor('Paid after it', (packet) => { packet.revocations[0].t += 600; });
   assert.ok(of(changed, 'withdrawal')[0].badges.some((one) => one.tone === 'bad') && !of(changed, 'permission')[0].badges.some((one) => one.tone === 'bad'), 'only the changed record no longer fits');
 });
@@ -79,8 +118,11 @@ for (const { id, signers, cases } of EXAMPLES) {
 test('the verifier and the examples are the published ones, unchanged (@stafordtituss/amep 0.3.10)', () => {
   unchanged('amep-0.3.10.json');
 });
-test('the proposed verifier is the one of pull request 328, unchanged (commit cb5e3f69)', () => {
-  unchanged('amep-pr328.json');
+test('the proposed verifier is pull requests 314, 328 and 330 together, with two lines at the top about that', () => {
+  const [first, second, ...rest] = readFileSync(new URL('../site/amep/core-proposals.mjs', import.meta.url), 'utf8').split('\n');
+  assert.ok([first, second].every((line) => line.startsWith('//')));
+  const { 'core-proposals.mjs': hash } = JSON.parse(readFileSync(new URL('./amep-proposals.json', import.meta.url), 'utf8'));
+  assert.equal(createHash('sha256').update(rest.join('\n')).digest('hex'), hash);
 });
 function unchanged(list) {
   const hashes = JSON.parse(readFileSync(new URL(`./${list}`, import.meta.url), 'utf8'));

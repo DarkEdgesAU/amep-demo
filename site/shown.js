@@ -1,4 +1,4 @@
-// One panel of cards for both parts of the page: the payment, and the other agents. It shows the one that was touched last.
+// One panel of cards for all parts of the page: the payment, the one at 10:07, and the other agents. It shows the one that was touched last.
 import { KINDS, cardsOf, note, time } from './cards.js';
 import { make, panel } from './panel/panel.js';
 
@@ -7,7 +7,7 @@ const shown = panel(host, { title: 'The records', kinds: KINDS, note, time, file
 const have = {};
 let which = 'payment';
 
-const choose = Object.entries({ payment: 'The payment', example: 'Other agents' }).map(([id, name]) => {
+const choose = Object.entries({ payment: 'The payment', reach: 'The one at 10:07', example: 'Other agents' }).map(([id, name]) => {
   const button = make('button', 'panel__button', name);
   button.type = 'button';
   button.dataset.which = id;

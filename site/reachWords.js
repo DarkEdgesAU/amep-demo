@@ -1,4 +1,18 @@
 // What the page says about the payment at 10:07 (reach.js), apart from the page so that the tests can read it.
+const ago = (seconds) => (seconds < 60 ? `${seconds} seconds` : `${seconds / 60} minutes`);
+/** What the bank does at 10:06, in words. */
+export function bankWords({ decision, age, reach }) {
+  if (decision === 'refuse') return `The company says that Dana took the approval back at 10:05. Its data reaches ${reach}, so that is in it. The bank doesn't pay.`;
+  if (age === undefined) return 'The company says the approval still stands, but not how far its data had reached. The bank can\'t tell how old the data is, so it waits and asks for that.';
+  if (decision === 'pay') return `The company says the approval still stands. Its data reaches ${reach}, ${ago(age)} before the bank asked. That is inside five minutes, so the bank pays.`;
+  return `The company says the approval still stands, but its data stops at ${reach}, ${ago(age)} before the bank asked. That is more than five, so the bank waits and asks for newer data.`;
+}
+/** How the payment at 10:07 came about, from what the bank did at 10:06 at each company. */
+export function before1007(decisions) {
+  if (decisions.every((one) => one === 'pay')) return 'The bank\'s rule let both payments go at 10:07.';
+  return decisions.includes('refuse') ? 'By its rule the bank refuses at Company A. Suppose it pays at both at 10:07 all the same.' : 'By its rule the bank should still be waiting. Suppose it pays at 10:07 all the same.';
+}
+
 /** What was found for one company, in words. */
 export function inWords({ moment, reach, outcome, cause }) {
   if (outcome === 'violated') {
@@ -21,18 +35,26 @@ export function inWords({ moment, reach, outcome, cause }) {
 /** The question for the bank. Both companies have the same one. */
 export function bankTicket(moment) {
   const asks = 'Where is the receipt for the payment?';
-  if (moment === 'before') return { asks, state: 'Not asked yet' };
+  if (moment === 'before' || moment === 'asked') return { asks, state: 'Not asked yet' };
   return moment === 'paid' ? { asks, state: 'Open: the bank says it paid, but the receipt is missing', open: true } : { asks, state: 'Closed by the receipt' };
 }
 /** The question for a company. It stays open until its records answer it. */
-export function companyTicket({ moment, outcome }) {
+export function companyTicket({ moment, outcome, decision, age }) {
+  if (moment === 'asked') {
+    const now = 'Does Dana\'s approval still stand at 10:06?';
+    if (decision === 'wait') return { asks: now, state: age === undefined ? 'Open: how far does the data reach?' : 'Open: newer data is needed', open: true };
+    return { asks: now, state: decision === 'pay' ? 'Recent enough for this bank' : 'Closed: it doesn\'t' };
+  }
   const asks = 'Did Dana\'s approval still stand at 10:07?';
   if (moment === 'before') return { asks, state: 'Not asked yet' };
   return { preserved: { asks, state: 'Closed: it did' }, violated: { asks, state: 'Closed: it didn\'t' } }[outcome] ?? { asks, state: 'Still open', open: true };
 }
 
 /** What the two answers say when they are put side by side. `same` is whether the records of both are the same. */
-export function together({ moment, same }) {
-  if (same) return { text: 'The two answers are the same. Which company took the approval back?', secret: 'Company A did, at 10:05. Company B never did. Neither answer can tell you that.' };
+export function together({ moment, same, decision }) {
+  if (same) {
+    return { text: 'The two answers are the same. Which company took the approval back?',
+      secret: `Company A did, at 10:05. Company B never did. Neither answer can tell you that.${decision === 'pay' ? ' The bank kept to its rule, and still pays for Company A: the approval was taken back after the data stopped.' : ''}` };
+  }
   return { text: moment === 'before' ? 'Company A\'s records already show that the approval was taken back at 10:05. Company B\'s show nothing of the kind.' : 'Now the two answers differ. Company A\'s records have caught up with what happened at 10:05.' };
 }

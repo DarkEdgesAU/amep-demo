@@ -84,6 +84,16 @@ export const REACHES = [
   { name: '10:07:05', reach: PAID + 5, expect: 'preserved', withdrawn: 'violated I6' },
   { name: 'It doesn\'t say', reach: null, expect: 'unresolved I7', withdrawn: 'unresolved I7', cause: 'watermark_missing' },
 ];
+/** At 10:06:00, before the payment goes, the bank asks. It pays only on data that is at most five minutes old. That is its own rule, and not one of AMEP's. */
+const ASKED = 360;
+export const LIMIT = 300;
+/** How far the data behind the answer to the bank had reached, and what the bank does at each of COMPANIES. */
+export const ASKS = [
+  { name: '9:59:00', reach: -60, expect: ['wait', 'wait'] },
+  { name: 'It doesn\'t say', reach: null, expect: ['wait', 'wait'] },
+  { name: '10:04:00', reach: 240, expect: ['pay', 'pay'] },
+  { name: '10:05:30', reach: 330, expect: ['refuse', 'pay'] },
+];
 /** Who runs the agent's platform, and decides before the payment. Both ask the company at 10:07:00. The company's own platform has the company's clock. */
 export const PLATFORMS = [
   { name: 'The company itself', operator: 'the company', expect: 'preserved' },
@@ -91,20 +101,22 @@ export const PLATFORMS = [
 ];
 
 /**
- * One payment, looked at three times: `before` it, when it is `paid`, and when the bank's receipt is `in`, at 10:08. Only the company's answer changes, by `reach`.
+ * One payment, looked at four times: when the bank has `asked` at 10:06, `before` it goes, when it is `paid`, and when the bank's receipt is `in`, at 10:08. Only the company's answer changes, by `reach`.
  * It reports that the approval was `withdrawn` as soon as its data includes that.
  * Before it there is no receipt, so `predicted` is what the payment is expected to be. It goes beside the records and is never one of them.
  */
 export async function makeMoment({ sign, published }, { moment, reach, operator = 'the company', withdrawn }) {
   const at = (seconds) => START + seconds;
   const mandate = await sign('company', approval(true, at(-3600)));
+  const answer = { asked: { as_of: ASKED, reach }, before: { as_of: PAID, reach: PAID } }[moment] ?? { as_of: ANSWERED, reach };
+  const revokedAt = withdrawn !== undefined && answer.reach !== null && answer.reach >= withdrawn ? at(withdrawn) : undefined;
+  const status = await sign('company', { ...sdk.status(mandate.id, at(answer.as_of), { id: 'status-1', revokedAt }), ...(answer.reach === null ? {} : { data_through: at(answer.reach) }) });
+  // The agent's request is from 10:07, so at 10:06 there is only the approval and the answer.
+  if (moment === 'asked') return { packet: sdk.packet([mandate, status], { amepVersion: '0.3' }), published };
   const invocation = await sign('platform', sdk.invocation('payment-order-1', mandate.id, 'reading', at(PAID), 'pay', `${ACCOUNT}/invoice-1042`, 'financial', { actor: 'agent:payments' }));
   const body = sdk.effectBody('pay', `${ACCOUNT}/invoice-1042`, 'financial', at(PAID));
-  const answer = moment === 'before' ? { as_of: PAID, reach: PAID } : { as_of: ANSWERED, reach };
-  const revokedAt = withdrawn !== undefined && answer.reach !== null && answer.reach >= withdrawn ? at(withdrawn) : undefined;
   const records = [
-    mandate, invocation, await sign('platform', sdk.interpretation('reading', 'demo', '1')),
-    await sign('company', { ...sdk.status(mandate.id, at(answer.as_of), { id: 'status-1', revokedAt }), ...(answer.reach === null ? {} : { data_through: at(answer.reach) }) }),
+    mandate, invocation, await sign('platform', sdk.interpretation('reading', 'demo', '1')), status,
   ];
   if (moment === 'in') records.push(await sign('bank', sdk.effect('money-left-1', invocation.id, 'bank', 'L3', body, { invocationDigest: digest(invocation) })));
   return {
@@ -122,8 +134,8 @@ export async function proposal(predicted) {
   return { ...proposed, evaluate: (packet, keys, fits) => [proposed.evaluatePredicted(packet, predicted.invocation, predicted.body, keys, fits, { decider: predicted.decider })] };
 }
 
-/** The verifier's own answer, and whether each signature `fits`. Its core asks for each signature at once, and WebCrypto answers later, so they are all checked first. */
-export async function check(packet, published, { evaluate, verdict } = released) {
+/** Which signatures are good. */
+async function signatures(packet, published) {
   const good = new Set();
   const name = (record, key) => `${key.x} ${record.proof?.sig} ${signingInput(record)}`;
   const signed = [];
@@ -138,10 +150,28 @@ export async function check(packet, published, { evaluate, verdict } = released)
     const publicKey = await crypto.subtle.importKey('raw', bytes(key.x), { name: 'Ed25519' }, false, ['verify']);
     if (await crypto.subtle.verify('Ed25519', publicKey, bytes(record.proof.sig), utf8(signingInput(record)))) good.add(name(record, key));
   }
-  const results = evaluate(packet, published, (record, key) => good.has(name(record, key)));
+  return {
+    good: (record, key) => good.has(name(record, key)),
+    fits: (record) => { const key = Object.hasOwn(published, record.proof?.kid ?? '') ? published[record.proof.kid] : undefined; return Boolean(key) && good.has(name(record, key)); },
+  };
+}
+
+/** What the bank does on the company's answer, by its own rule. The age is that of the data and not of the answer, and both clocks may make it older. */
+export async function bankDecides(packet, published) {
+  const { fits } = await signatures(packet, published);
+  const [answer] = packet.statuses;
+  const age = answer.data_through === undefined ? undefined : START + ASKED - answer.data_through;
+  const off = published.company.clock_skew + published.bank.clock_skew;
+  const decision = !fits(answer) ? 'wait' : answer.revoked_at !== undefined ? 'refuse' : age !== undefined && age + off <= LIMIT ? 'pay' : 'wait';
+  return { decision, age, limit: LIMIT, off, fits };
+}
+
+/** The verifier's own answer, and whether each signature `fits`. Its core asks for each signature at once, and WebCrypto answers later, so they are all checked first. */
+export async function check(packet, published, { evaluate, verdict } = released) {
+  const { good, fits } = await signatures(packet, published);
+  const results = evaluate(packet, published, good);
   const { outcome, invariant } = verdict(results);
   const decided = results.find((r) => r.outcome === outcome && (r.invariant ?? null) === (invariant ?? null));
-  const fits = (record) => { const key = Object.hasOwn(published, record.proof?.kid ?? '') ? published[record.proof.kid] : undefined; return Boolean(key) && good.has(name(record, key)); };
   const { gaps, status_basis, predicted, skipped } = decided ?? {};
   return { outcome, invariant: outcome === 'preserved' ? undefined : invariant, reason: decided?.reason, gaps, status_basis, predicted, skipped, fits };
 }

@@ -4,8 +4,8 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { cardsOf } from '../site/cards.js';
 import { EXAMPLES } from '../site/examples.js';
-import { CASES, COMPANIES, PLATFORMS, REACHES, check, makeKeys, makeMoment, makePacket, needsProposal, proposal } from '../site/evidence.js';
-import { bankTicket, companyTicket, inWords, together } from '../site/reachWords.js';
+import { ASKS, CASES, COMPANIES, PLATFORMS, REACHES, bankDecides, check, makeKeys, makeMoment, makePacket, needsProposal, proposal } from '../site/evidence.js';
+import { bankTicket, bankWords, before1007, companyTicket, inWords, together } from '../site/reachWords.js';
 
 const keys = await makeKeys();
 const found = async (packet, published = keys.published) => { const v = await check(packet, published, needsProposal(packet) ? await proposal() : undefined); return [v.outcome, v.invariant].filter(Boolean).join(' '); };
@@ -41,6 +41,27 @@ const at = async (what, by = proposal) => {
 };
 const short = ({ outcome, invariant }) => [outcome, invariant].filter(Boolean).join(' ');
 const [{ withdrawn }] = COMPANIES;
+for (const { name, reach, expect } of ASKS) test(`the bank asks at 10:06, and the data reaches: ${name}`, async () => {
+  const clocks = await makeKeys(2);
+  const made = await Promise.all(COMPANIES.map((company) => makeMoment(clocks, { moment: 'asked', reach, withdrawn: company.withdrawn })));
+  const rules = await Promise.all(made.map(({ packet, published }) => bankDecides(packet, published)));
+  assert.deepEqual(rules.map(({ decision }) => decision), expect);
+  assert.equal(JSON.stringify(made[0].packet) === JSON.stringify(made[1].packet), name !== '10:05:30', 'the answers are the same until the data has the withdrawal');
+  for (const [i, rule] of rules.entries()) {
+    assert.equal(Boolean(companyTicket({ moment: 'asked', ...rule }).open), rule.decision === 'wait');
+    const cards = cardsOf({ packet: made[i].packet, keys: {}, signers: {}, found: { fits: rule.fits }, rule, words: bankWords({ ...rule, reach: name }) });
+    assert.deepEqual(cards.map(({ kind }) => kind), ['permission', 'status', 'rule'], 'no verdict of AMEP, which wasn\'t asked');
+  }
+});
+test('the bank goes by the age of the data, by both clocks, and only on an answer that is signed', async () => {
+  const clocks = await makeKeys(2);
+  const decide = async (reach, change = () => {}) => { const { packet, published } = await makeMoment(clocks, { moment: 'asked', reach }); change(packet); return (await bankDecides(packet, published)).decision; };
+  assert.deepEqual([await decide(64), await decide(63), await decide(60)], ['pay', 'wait', 'wait']);
+  assert.equal(await decide(-60, (packet) => { packet.statuses[0].data_through += 300; }), 'wait', 'a changed answer doesn\'t count');
+});
+test('what the page says of the payment follows from what the bank did', () => {
+  assert.deepEqual(ASKS.map(({ expect }) => /should still be waiting|let both|refuses at Company A/.exec(before1007(expect))[0]), ['should still be waiting', 'should still be waiting', 'let both', 'refuses at Company A']);
+});
 for (const { name, reach, expect, withdrawn: after, cause } of REACHES) {
   test(`paid at 10:07, never taken back, and the data reaches: ${name}`, async () => {
     const found = await at({ moment: 'in', reach });

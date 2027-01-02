@@ -26,6 +26,17 @@ had reached, and the withdrawal as soon as its data includes it. That a company 
 
 In the first row and the last, the records of the two companies are the same to the letter: the page signs both with the same keys, so that nothing else differs. That is the point of it, and it comes from Iman Schrock and Tejaswi Naidu on the AuthZEN list.
 
+Before that, at 10:06, the bank asks. It pays only on data that is at most five minutes old. That is this bank's own rule and no part of AMEP, so it says pay, wait or refuse, and not a verdict. The age is that of the data, and not of the answer:
+
+| The data reaches | Company A, taken back at 10:05 | Company B, never taken back |
+| --- | --- | --- |
+| 9:59:00 | wait | wait |
+| it doesn't say | wait | wait |
+| 10:04:00 | pay | pay |
+| 10:05:30 | refuse | pay |
+
+At 10:04:00 the bank keeps to its rule and still pays after the approval was taken back. Such a rule limits how long that can go unseen, and doesn't rule it out.
+
 At 10:07 the bank says that it paid, and its receipt is missing. The receipt at 10:08 closes that question. The company's stays open until its data reaches the withdrawal, or past the payment. You can also look before the payment: the verdict is then a prediction and no evidence, as in
 [pull request 314](https://github.com/stafordtituss/amep/pull/314). Nothing that is only expected is put among the records.
 

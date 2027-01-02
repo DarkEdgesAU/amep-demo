@@ -57,7 +57,7 @@ textarea { width: 100%; padding: 1rem; border: 1px solid var(--line); border-rad
   --good: var(--preserved); --bad: var(--violated); --wait: var(--unresolved); --on-good: var(--sheet); --on-bad: var(--sheet); --on-wait: var(--sheet);
   border: 1px solid var(--line); background: var(--paper);
 }
-.kind--permission { --kind: #3c7fc0; } .kind--request { --kind: #1f9a86; } .kind--withdrawal { --kind: #c4504f; } .kind--status { --kind: #c79a1e; } .kind--meaning { --kind: #7d8f8a; } .kind--verdict { --kind: #8a62b8; }
+.kind--permission { --kind: #3c7fc0; } .kind--request { --kind: #1f9a86; } .kind--withdrawal { --kind: #c4504f; } .kind--status { --kind: #c79a1e; } .kind--meaning { --kind: #7d8f8a; } .kind--verdict { --kind: #8a62b8; } .kind--rule { --kind: #b5632a; }
 #cards h3, #cards h4 { font-weight: 700; }
 #cards .panel__cards { overflow: visible; }
 .panel__button[data-which] { margin-right: .25rem; }
@@ -67,9 +67,10 @@ textarea { width: 100%; padding: 1rem; border: 1px solid var(--line); border-rad
   #cards .panel__cards { overflow-y: auto; }
 }
 
-/* The payment at 10:07: one verdict, and who still owes an answer */
+/* The payment at 10:07: what was found at each of two companies, and who still owes an answer */
 .ask h3 { margin: 1.25rem 0 .5rem; font-size: 1.0625rem; }
-#reach-found { margin-top: 1.5rem; background: var(--sheet); border: 1px solid var(--line); }
+#reach-story { min-height: 3.2em; margin: 1.25rem 0 0; }
+#reach-found { margin-top: .75rem; background: var(--sheet); border: 1px solid var(--line); }
 #reach-question { min-height: 7rem; margin: 0; padding: 1.1rem 1.5rem; border-bottom: 1px solid var(--line); font-size: 1.1rem; }
 #reach-companies { display: grid; grid-template-columns: 1fr 1fr; }
 .company { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; padding: 1.25rem 1.5rem; }

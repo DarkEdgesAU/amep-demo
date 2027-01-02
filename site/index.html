@@ -72,10 +72,12 @@
 <section id="reach" aria-labelledby="reach-title">
   <h2 id="reach-title">How far did the answer's data reach?</h2>
   <p>Another evening, at two companies. At both, Dana lets the agent pay at 9:00 PM, and the money leaves at 10:07:00. At one of them Dana takes the approval back at 10:05. At the other nobody does.
-  At 10:07:30 each company says whether the approval still stands, and how far its data had reached. A company reports the withdrawal as soon as its data includes it. Each clock may be two seconds off.</p>
+  The bank asks each company at 10:06 whether the approval still stands, and an auditor asks again at 10:07:30. Each answer also says how far its data had reached. A company reports the withdrawal as soon as its data includes it. Each clock may be two seconds off.</p>
   <div class="ask"><h3 id="reach-moment-title">When you look</h3><div id="reach-moments" class="choices" role="group" aria-labelledby="reach-moment-title"></div></div>
-  <div class="ask" id="reach-cutoff"><h3 id="reach-cutoff-title">The data reaches</h3><div id="reach-cutoffs" class="choices" role="group" aria-labelledby="reach-cutoff-title"></div></div>
+  <div class="ask" id="reach-asked"><h3 id="reach-asked-title">The data reaches</h3><div id="reach-asks" class="choices" role="group" aria-labelledby="reach-asked-title"></div></div>
+  <div class="ask" id="reach-cutoff" hidden><h3 id="reach-cutoff-title">The data reaches</h3><div id="reach-cutoffs" class="choices" role="group" aria-labelledby="reach-cutoff-title"></div></div>
   <div class="ask" id="reach-platform" hidden><h3 id="reach-platform-title">Who runs the agent's platform</h3><div id="reach-platforms" class="choices" role="group" aria-labelledby="reach-platform-title"></div></div>
+  <p id="reach-story"></p>
   <div id="reach-found" role="status">
     <p id="reach-question"><strong id="reach-ask"></strong> <button type="button" id="reach-tell" hidden>Show who did</button> <span id="reach-secret" hidden></span></p>
     <div id="reach-companies"></div>

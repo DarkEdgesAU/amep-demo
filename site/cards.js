@@ -7,6 +7,7 @@ export const KINDS = {
   withdrawal: { name: 'Taken back', icon: 'M9 5 4 10l5 5M4 10h10a6 6 0 0 1 0 12h-3' },
   status: { name: 'Does it still stand?', icon: `${round(12, 12, 9)}M12 7v5l3.500 2` },
   meaning: { name: 'What the call means', icon: 'M5 4h9a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM8.500 9h5M8.500 12.500h5' },
+  rule: { name: 'The bank\'s rule', icon: 'M3 9.500 12 4l9 5.500zM5.500 10v7M10 10v7M14 10v7M18.500 10v7M3.500 20h17' },
   verdict: { name: 'The check', icon: 'M12 3 4.500 6v5.500c0 4.500 3 8 7.500 9.500 4.500-1.500 7.500-5 7.500-9.500V6zM8.500 12l2.500 2.500 4.500-5' },
 };
 
@@ -20,6 +21,7 @@ const PLAIN = {
 const MARKED = {
   status_watermark: 'an answer has to say how far its data had reached', predicted: 'judged before it happened', cause: 'why it stays open', coverage: 'whether the data reaches past the payment',
   actions: 'what it may do', resources: 'on what', action: 'what', resource: 'on what', t: 'when', as_of: 'when the answer was given', data_through: 'how far its data had reached', revoked_at: 'when it was taken back',
+  age: 'how old the data was when the bank asked, in seconds', limit: 'how old this bank lets it be, in seconds', decision: 'what the bank does',
   outcome: 'what was found', invariant: 'the rule that decided it', mode: 'what was done about it',
 };
 export const note = (name) => (Object.hasOwn(MARKED, name) ? { text: MARKED[name], marked: true } : Object.hasOwn(PLAIN, name) ? { text: PLAIN[name] } : undefined);
@@ -37,9 +39,9 @@ const list = (value) => (Array.isArray(value) ? value.filter((one) => one && typ
 
 /**
  * `signers` names who holds each key. `found` is the verifier's answer, with `fits(record)`: whether its signature does.
- * `words` is what the page says of the verdict.
+ * `words` is what the page says of the verdict. With `rule`, the bank decided by its own rule, and the verifier wasn't asked.
  */
-export function cardsOf({ packet, keys, signers, found, words }) {
+export function cardsOf({ packet, keys, signers, found, words, rule }) {
   const cards = [];
   const who = (record) => signers[record.proof?.kid] ?? 'somebody unknown';
   const badges = (...records) => [
@@ -48,7 +50,7 @@ export function cardsOf({ packet, keys, signers, found, words }) {
 
   const ALLOWED = 'What was allowed';
   const HAPPENED = 'What happened';
-  const AFTER = 'What is known afterwards';
+  const AFTER = rule ? 'What the company says' : 'What is known afterwards';
   list(packet.mandates).forEach((one, i) => put(ALLOWED, `mandate-${i}`, {
     kind: 'permission', from: 'AMEP: mandate', title: 'What the agent may do', at: clock(one.claims?.nbf), badges: badges(one),
     then: `${one.principal} lets ${one.subject_agent} do ${list(packet.mandates).length > 1 ? 'part of ' : ''}this: ${[one.claims?.actions].flat().join(', ')}`, parts: [{ title: 'What was signed', value: one }],
@@ -100,6 +102,14 @@ export function cardsOf({ packet, keys, signers, found, words }) {
     kind: 'meaning', from: 'AMEP: interpretation', title: 'How the request is read', badges: badges(one), then: 'Which rules turned the call into an action, a thing and how serious it is.', parts: [{ title: 'What was signed', value: one }],
   }));
 
+  if (rule) {
+    const { decision, age, limit, off } = rule;
+    put('What the bank does', 'rule', {
+      kind: 'rule', from: 'The bank\'s own rule, and not AMEP', title: capital(decision), then: words, badges: [{ text: capital(decision), tone: { pay: 'good', refuse: 'bad', wait: 'wait' }[decision] }],
+      parts: [{ title: 'What it goes by', value: { age: age ?? 'unknown', limit, bound: off } }, { title: 'What it does', value: { decision } }],
+    });
+    return cards;
+  }
   const ids = Object.fromEntries(Object.entries(packet).filter(([, value]) => Array.isArray(value)).map(([name, value]) => [name, value.map((one) => one?.id ?? one?.kind ?? 'unnamed')]));
   const { outcome, invariant, reason, gaps, status_basis, predicted, skipped } = found;
   put('The check', 'verdict', {

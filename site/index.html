@@ -71,15 +71,16 @@
 
 <section id="reach" aria-labelledby="reach-title">
   <h2 id="reach-title">How far did the answer's data reach?</h2>
-  <p>Another evening. The money leaves at 10:07:00 PM, and Dana never takes it back. At 10:07:30 the company says that the approval still stands. Its answer also says how far its data had reached. Only that
-  time changes here: everything else in the records stays the same. Each clock may be two seconds off.</p>
+  <p>Another evening, at two companies. At both, Dana lets the agent pay at 9:00 PM, and the money leaves at 10:07:00. At one of them Dana takes the approval back at 10:05. At the other nobody does.
+  At 10:07:30 each company says whether the approval still stands, and how far its data had reached. A company reports the withdrawal as soon as its data includes it. Each clock may be two seconds off.</p>
   <div class="ask"><h3 id="reach-moment-title">When you look</h3><div id="reach-moments" class="choices" role="group" aria-labelledby="reach-moment-title"></div></div>
   <div class="ask" id="reach-cutoff"><h3 id="reach-cutoff-title">The data reaches</h3><div id="reach-cutoffs" class="choices" role="group" aria-labelledby="reach-cutoff-title"></div></div>
   <div class="ask" id="reach-platform" hidden><h3 id="reach-platform-title">Who runs the agent's platform</h3><div id="reach-platforms" class="choices" role="group" aria-labelledby="reach-platform-title"></div></div>
-  <div id="reach-found">
-    <div role="status"><strong id="reach-outcome" class="stamp">Checking</strong> <span id="reach-predicted" hidden>A prediction</span><p id="reach-plain"></p>
-      <p id="reach-released" hidden>AMEP 0.3.10, the released version, says preserved here. It doesn't read how far the data had reached.</p></div>
-    <ul id="reach-tickets" aria-label="Who still has a question to answer"></ul>
+  <div id="reach-found" role="status">
+    <p id="reach-question"><strong id="reach-ask"></strong> <button type="button" id="reach-tell" hidden>Show who did</button> <span id="reach-secret" hidden></span></p>
+    <div id="reach-companies"></div>
+    <p id="reach-bank" class="ticket"></p>
+    <p id="reach-released" hidden></p>
   </div>
   <div id="reach-cards"></div>
 </section>
@@ -125,7 +126,7 @@
   <code>@stafordtituss/amep</code> 0.3.10 and examples from the same version, unchanged. Only for how far an answer's data had reached, and for a payment that
   hasn't happened, it uses that verifier with three open pull requests put together: <a href="https://github.com/stafordtituss/amep/pull/314">314</a>, <a href="https://github.com/stafordtituss/amep/pull/328">328</a> and
   <a href="https://github.com/stafordtituss/amep/pull/330">330</a>. They aren't released and may change. Both are under the <a href="amep/LICENSE.txt">Apache License 2.0</a> (<a href="amep/NOTICE.txt">NOTICE</a>). It is an independent demonstration, and isn't certified or endorsed by the AMEP project.</p>
-  <p>The question comes from a <a href="https://github.com/openid/authzen/issues/746">discussion in the OpenID AuthZEN working group</a>, and so does the case of the late answer from old data, which Iman Schrock raised there.</p>
+  <p>The question comes from a <a href="https://github.com/openid/authzen/issues/746">discussion in the OpenID AuthZEN working group</a>, and so does the case of the late answer from old data, which Iman Schrock raised there. Looking at it twice, with and without the withdrawal, was Tejaswi Naidu's idea.</p>
 </footer>
 <noscript><p>This page checks signatures in your browser, so it needs JavaScript.</p></noscript>
 <script type="module" src="app.js"></script>

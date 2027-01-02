@@ -36,8 +36,8 @@ export async function makeKeys(skew = 1) {
 }
 
 /** What Dana signs. With `reach` it also asks that an answer about it says how far its data had reached. */
-function approval(reach) {
-  const made = sdk.mandate('dana-lets-the-agent-pay', 'person:dana', sdk.claims(['pay'], [`${ACCOUNT}/*`], 'financial', START + 86400, { nbf: START }), {
+function approval(reach, from = START) {
+  const made = sdk.mandate('dana-lets-the-agent-pay', 'person:dana', sdk.claims(['pay'], [`${ACCOUNT}/*`], 'financial', START + 86400, { nbf: from }), {
     issuer: 'https://company.example', subjectAgent: 'agent:payments', statusRef: 'https://company.example/status/dana-lets-the-agent-pay',
   });
   return reach ? { ...made, revocation: { ...made.revocation, status_watermark: 'required' } } : made;
@@ -68,15 +68,21 @@ export async function makePacket({ sign }, story) {
   return sdk.packet(records, { amepVersion: '0.3', pinnedAdapters: { demo: '1' } });
 }
 
-/** 10:07:00, when the money leaves, and 10:07:30, when the company answers that Dana's approval still stands. Nobody takes it back. */
+/** 10:07:00, when the money leaves, and 10:07:30, when the company answers whether Dana's approval still stands. It was given at 9:00 PM. */
 export const PAID = 420;
 const ANSWERED = 450;
-/** How far the data behind that answer had reached, and what the verifier says about it once the bank's receipt is there. */
+/** Two companies with the same approval and the same payment. Dana at the first took it back at 10:05. */
+export const COMPANIES = [{ name: 'Company A', withdrawn: 300 }, { name: 'Company B' }];
+/**
+ * How far the data behind that answer had reached, and what the verifier says about it once the bank's receipt is there: `expect` where nobody took the approval back,
+ * and `withdrawn` where Dana did at 10:05. A company that doesn't say how far its data reached doesn't mention a withdrawal either.
+ */
 export const REACHES = [
-  { name: '10:06:55', reach: PAID - 5, expect: 'unresolved I7', cause: 'data_behind' },
-  { name: '10:07:00', reach: PAID, expect: 'unresolved I7', cause: 'data_within_clocks' },
-  { name: '10:07:05', reach: PAID + 5, expect: 'preserved' },
-  { name: 'It doesn\'t say', reach: null, expect: 'unresolved I7', cause: 'watermark_missing' },
+  { name: '9:59:00', reach: -60, expect: 'unresolved I7', withdrawn: 'unresolved I7', cause: 'data_behind' },
+  { name: '10:06:55', reach: PAID - 5, expect: 'unresolved I7', withdrawn: 'violated I6', cause: 'data_behind' },
+  { name: '10:07:00', reach: PAID, expect: 'unresolved I7', withdrawn: 'violated I6', cause: 'data_within_clocks' },
+  { name: '10:07:05', reach: PAID + 5, expect: 'preserved', withdrawn: 'violated I6' },
+  { name: 'It doesn\'t say', reach: null, expect: 'unresolved I7', withdrawn: 'unresolved I7', cause: 'watermark_missing' },
 ];
 /** Who runs the agent's platform, and decides before the payment. Both ask the company at 10:07:00. The company's own platform has the company's clock. */
 export const PLATFORMS = [
@@ -85,18 +91,20 @@ export const PLATFORMS = [
 ];
 
 /**
- * One payment, looked at three times: `before` it, when it is `paid`, and when the bank's receipt is `in`, at 10:08. Only `reach` changes the company's answer.
+ * One payment, looked at three times: `before` it, when it is `paid`, and when the bank's receipt is `in`, at 10:08. Only the company's answer changes, by `reach`.
+ * It reports that the approval was `withdrawn` as soon as its data includes that.
  * Before it there is no receipt, so `predicted` is what the payment is expected to be. It goes beside the records and is never one of them.
  */
-export async function makeMoment({ sign, published }, { moment, reach, operator = 'the company' }) {
+export async function makeMoment({ sign, published }, { moment, reach, operator = 'the company', withdrawn }) {
   const at = (seconds) => START + seconds;
-  const mandate = await sign('company', approval(true));
+  const mandate = await sign('company', approval(true, at(-3600)));
   const invocation = await sign('platform', sdk.invocation('payment-order-1', mandate.id, 'reading', at(PAID), 'pay', `${ACCOUNT}/invoice-1042`, 'financial', { actor: 'agent:payments' }));
   const body = sdk.effectBody('pay', `${ACCOUNT}/invoice-1042`, 'financial', at(PAID));
   const answer = moment === 'before' ? { as_of: PAID, reach: PAID } : { as_of: ANSWERED, reach };
+  const revokedAt = withdrawn !== undefined && answer.reach !== null && answer.reach >= withdrawn ? at(withdrawn) : undefined;
   const records = [
     mandate, invocation, await sign('platform', sdk.interpretation('reading', 'demo', '1')),
-    await sign('company', { ...sdk.status(mandate.id, at(answer.as_of), { id: 'status-1' }), ...(answer.reach === null ? {} : { data_through: at(answer.reach) }) }),
+    await sign('company', { ...sdk.status(mandate.id, at(answer.as_of), { id: 'status-1', revokedAt }), ...(answer.reach === null ? {} : { data_through: at(answer.reach) }) }),
   ];
   if (moment === 'in') records.push(await sign('bank', sdk.effect('money-left-1', invocation.id, 'bank', 'L3', body, { invocationDigest: digest(invocation) })));
   return {

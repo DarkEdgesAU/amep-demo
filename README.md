@@ -13,16 +13,20 @@ One of the seven cases needs a change to AMEP that isn't released: the company a
 [Pull request 328](https://github.com/stafordtituss/amep/pull/328) lets an answer say how far its data had reached (`data_through`) and an approval ask for that, and then it is unresolved. The page shows both. The case is Iman Schrock's, from
 [openid/authzen#746](https://github.com/openid/authzen/issues/746).
 
-"How far did the answer's data reach?" is one payment at 10:07:00 on clocks that may be two seconds off. Nobody takes the approval back. Only how far the data behind the company's answer reached changes:
+"How far did the answer's data reach?" is one payment at 10:07:00, on clocks that may be two seconds off, at two companies. Dana at Company A took the approval back at 10:05. At Company B nobody did. Only the company's answer changes: how far its data
+had reached, and the withdrawal as soon as its data includes it. That a company reports it then is an assumption.
 
-| The data reaches | AMEP with the change | AMEP 0.3.10 |
-| --- | --- | --- |
-| 10:06:55 | unresolved: behind | preserved |
-| 10:07:00 | unresolved: can't tell, with these clocks | preserved |
-| 10:07:05 | preserved | preserved |
-| it doesn't say | unresolved | preserved |
+| The data reaches | Company A, taken back at 10:05 | Company B, never taken back | AMEP 0.3.10 |
+| --- | --- | --- | --- |
+| 9:59:00 | unresolved: behind | unresolved: behind | preserved for both |
+| 10:06:55 | violated | unresolved: behind | violated, preserved |
+| 10:07:00 | violated | unresolved: can't tell, with these clocks | violated, preserved |
+| 10:07:05 | violated | preserved | violated, preserved |
+| it doesn't say | unresolved | unresolved | preserved for both |
 
-At 10:07 two questions are open. The bank's receipt at 10:08 closes the bank's. The company's stays open until its data reaches past the payment. You can also look before the payment: the verdict is then a prediction and no evidence, as in
+In the first row and the last, the records of the two companies are the same to the letter: the page signs both with the same keys, so that nothing else differs. That is the point of it, and it comes from Iman Schrock and Tejaswi Naidu on the AuthZEN list.
+
+At 10:07 the bank says that it paid, and its receipt is missing. The receipt at 10:08 closes that question. The company's stays open until its data reaches the withdrawal, or past the payment. You can also look before the payment: the verdict is then a prediction and no evidence, as in
 [pull request 314](https://github.com/stafordtituss/amep/pull/314). Nothing that is only expected is put among the records.
 
 The records are cards, beside the page or in it. An invocation is a request, and its decision and effect are the response, so a card shows them together, with every field explained. A question that the records don't answer has a card too.

@@ -69,18 +69,22 @@ textarea { width: 100%; padding: 1rem; border: 1px solid var(--line); border-rad
 
 /* The payment at 10:07: one verdict, and who still owes an answer */
 .ask h3 { margin: 1.25rem 0 .5rem; font-size: 1.0625rem; }
-#reach-found { display: grid; grid-template-columns: 3fr 2fr; margin-top: 1.5rem; background: var(--sheet); border: 1px solid var(--line); }
-#reach-found [role=status] { min-height: 14rem; padding: 1.25rem 1.5rem; }
-#reach-found .stamp { font-size: 1.8rem; }
-#reach-predicted { margin-left: .5rem; font-weight: 700; }
-#reach-plain { margin: 1rem 0 0; font-size: 1.1rem; }
-#reach-released { margin: .75rem 0 0; color: var(--quiet); }
-#reach-tickets { margin: 0; padding: 0; border-left: 2px dashed var(--line); list-style: none; }
-#reach-tickets li { display: grid; gap: .2rem; padding: 1.1rem 1.5rem; border-bottom: 1px solid var(--line); }
-#reach-tickets li:last-child { border-bottom: 0; }
-#reach-tickets b { color: var(--quiet); }
-#reach-tickets .open b { color: var(--unresolved); }
-@media (max-width: 42rem) { #reach-found { grid-template-columns: 1fr; } #reach-tickets { border-left: 0; border-top: 2px dashed var(--line); } }
+#reach-found { margin-top: 1.5rem; background: var(--sheet); border: 1px solid var(--line); }
+#reach-question { min-height: 7rem; margin: 0; padding: 1.1rem 1.5rem; border-bottom: 1px solid var(--line); font-size: 1.1rem; }
+#reach-companies { display: grid; grid-template-columns: 1fr 1fr; }
+.company { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; padding: 1.25rem 1.5rem; }
+.company + .company { border-left: 2px dashed var(--line); }
+.company h3 { margin: 0 0 .75rem; font-size: 1.0625rem; }
+.company .stamp { font-size: 1.8rem; }
+.company .predicted { margin-top: .6rem; font-weight: 700; }
+.company .plain { flex: 1; min-height: 8rem; margin: 1rem 0; }
+.company .ticket { margin: 0 0 1rem; }
+.ticket { display: grid; gap: .2rem; }
+.ticket b { color: var(--quiet); }
+.ticket.open b { color: var(--unresolved); }
+#reach-bank { margin: 0; padding: 1.1rem 1.5rem; border-top: 1px solid var(--line); }
+#reach-released { margin: 0; padding: 0 1.5rem 1.1rem; color: var(--quiet); }
+@media (max-width: 42rem) { #reach-companies { grid-template-columns: 1fr; } .company + .company { border-left: 0; border-top: 2px dashed var(--line); } .company .plain { min-height: 0; } }
 
 /* The other examples */
 h3 { margin: 1.75rem 0 .4rem; font-size: 1.2rem; line-height: 1.25; }

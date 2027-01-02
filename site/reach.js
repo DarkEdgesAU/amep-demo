@@ -1,6 +1,6 @@
 // One payment at 10:07 at two companies. One took the approval back at 10:05, the other never did. What changes is how far the data behind their answers had reached.
 import { ASKS, COMPANIES, PLATFORMS, REACHES, bankDecides, check, makeKeys, makeMoment, proposal } from './evidence.js';
-import { bankTicket, bankWords, before1007, companyTicket, inWords, together } from './reachWords.js';
+import { LONDON, bankTicket, bankWords, before1007, companyTicket, inWords, londonOf, together } from './reachWords.js';
 import { present, showing } from './shown.js';
 
 const $ = (id) => document.getElementById(`reach-${id}`);
@@ -8,6 +8,7 @@ const MOMENTS = [{ name: '10:06, the bank asks', moment: 'asked' }, { name: 'Bef
 const chosen = { moment: MOMENTS[0], ask: ASKS[0], reach: REACHES[0], platform: PLATFORMS[0], company: COMPANIES[0] };
 let keys;
 let run = 0;
+let talk;
 
 const SIGNERS = { company: 'the company', platform: 'the agent\'s platform', gateway: 'the company\'s gateway', bank: 'the bank' };
 const LOOKS = { pay: 'preserved', refuse: 'violated', wait: 'unresolved' };
@@ -26,6 +27,25 @@ const places = COMPANIES.map((company) => {
 function ticket(place, who, { asks, state, open }) {
   place.replaceChildren(...(who ? [make('strong', '', who)] : []), make('span', '', asks), make('b', '', state));
   place.classList.toggle('open', Boolean(open));
+}
+
+const questions = LONDON.map(({ asks }, i) => {
+  const link = Object.assign(make('a', '', asks), { href: `#london-${i + 1}` });
+  document.getElementById('london').append(link);
+  return link;
+});
+/** Goes by the address: one of the three questions, or the whole page. */
+function follow() {
+  const was = talk;
+  talk = londonOf(location.hash);
+  if (talk) {
+    chosen.moment = MOMENTS.find(({ moment }) => moment === talk.moment);
+    if (talk.moment === 'asked') chosen.ask = ASKS.find(({ name }) => name === talk.times[0]);
+    else chosen.reach = REACHES.find(({ name }) => name === talk.times[0]);
+    document.getElementById('london-setup').textContent = talk.setup;
+    scrollTo(0, 0);
+  } else if (was) document.getElementById('reach').scrollIntoView();
+  questions.forEach((link, i) => (LONDON[i] === talk ? link.setAttribute('aria-current', 'true') : link.removeAttribute('aria-current')));
 }
 
 async function look(company) {
@@ -53,7 +73,8 @@ async function tell() {
   pressed($('platforms').children, PLATFORMS, chosen.platform);
   pressed(places.map(({ see }) => see), COMPANIES, chosen.company);
   $('asked').hidden = !asked;
-  $('cutoff').hidden = before || asked;
+  $('cutoff').hidden = before || asked || talk?.times.length === 1;
+  for (const [id, list] of [['asks', ASKS], ['cutoffs', REACHES]]) [...$(id).children].forEach((button, i) => { button.hidden = Boolean(talk) && !talk.times.includes(list[i].name); });
   $('platform').hidden = !before;
   const both = await Promise.all(COMPANIES.map(look));
   if (mine !== run) return;
@@ -98,8 +119,10 @@ choices('asks', ASKS, 'ask');
 choices('cutoffs', REACHES, 'reach');
 choices('platforms', PLATFORMS, 'platform');
 $('tell').addEventListener('click', () => { $('secret').hidden = false; $('tell').hidden = true; });
+follow();
 try {
   keys = await makeKeys(2);
+  addEventListener('hashchange', () => { follow(); void tell(); });
   await tell();
 } catch {
   for (const { stamp, plain } of places) { stamp.textContent = 'Can\'t run here'; plain.textContent = 'This browser can\'t make Ed25519 signatures.'; }

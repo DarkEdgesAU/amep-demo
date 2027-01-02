@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { cardsOf } from '../site/cards.js';
 import { EXAMPLES } from '../site/examples.js';
 import { ASKS, CASES, COMPANIES, PLATFORMS, REACHES, bankDecides, check, makeKeys, makeMoment, makePacket, needsProposal, proposal } from '../site/evidence.js';
-import { bankTicket, bankWords, before1007, companyTicket, inWords, together } from '../site/reachWords.js';
+import { LONDON, bankTicket, bankWords, before1007, companyTicket, inWords, londonOf, together } from '../site/reachWords.js';
 
 const keys = await makeKeys();
 const found = async (packet, published = keys.published) => { const v = await check(packet, published, needsProposal(packet) ? await proposal() : undefined); return [v.outcome, v.invariant].filter(Boolean).join(' '); };
@@ -58,6 +58,12 @@ test('the bank goes by the age of the data, by both clocks, and only on an answe
   const decide = async (reach, change = () => {}) => { const { packet, published } = await makeMoment(clocks, { moment: 'asked', reach }); change(packet); return (await bankDecides(packet, published)).decision; };
   assert.deepEqual([await decide(64), await decide(63), await decide(60)], ['pay', 'wait', 'wait']);
   assert.equal(await decide(-60, (packet) => { packet.statuses[0].data_through += 300; }), 'wait', 'a changed answer doesn\'t count');
+});
+test('#london: three questions, each with an address and with times that the page has', () => {
+  assert.equal(LONDON.length, 3);
+  assert.deepEqual(['#london', '#london-1', '#london-2', '#london-3', '#London-3'].map((hash) => LONDON.indexOf(londonOf(hash))), [0, 0, 1, 2, 2]);
+  for (const hash of ['', '#reach', '#london-4', '#london-', '#londonx']) assert.equal(londonOf(hash), undefined, hash);
+  for (const { moment, times } of LONDON) for (const time of times) assert.ok((moment === 'asked' ? ASKS : REACHES).some(({ name }) => name === time), time);
 });
 test('what the page says of the payment follows from what the bank did', () => {
   assert.deepEqual(ASKS.map(({ expect }) => /should still be waiting|let both|refuses at Company A/.exec(before1007(expect))[0]), ['should still be waiting', 'should still be waiting', 'let both', 'refuses at Company A']);

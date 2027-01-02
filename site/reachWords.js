@@ -1,4 +1,16 @@
 // What the page says about the payment at 10:07 (reach.js), apart from the page so that the tests can read it.
+/** The three questions at #london, in the order of the talk. Each shows only the times that it needs, by their names in REACHES or ASKS. */
+export const LONDON = [
+  { asks: 'Which company took the approval back?', moment: 'in', times: ['9:59:00'],
+    setup: 'Dana is the CFO at two companies, and at both an agent may pay suppliers. At one of them Dana took that back at 10:05. The bank paid at both at 10:07. Each company says that the approval still stands, from data that stops at 9:59.' },
+  { asks: 'Do the records cover the payment?', moment: 'in', times: ['10:06:55', '10:07:00', '10:07:05'],
+    setup: 'Now the records catch up. The bank paid at 10:07:00, and each clock may be two seconds off.' },
+  { asks: 'Should the bank have paid?', moment: 'asked', times: ['9:59:00', 'It doesn\'t say', '10:04:00', '10:05:30'],
+    setup: 'Back to 10:06, when the bank asked. It pays only on data that is at most five minutes old. That is its own choice, and no part of AMEP.' },
+];
+/** Which of them an address asks for, if any. #london alone is the first. */
+export const londonOf = (hash) => { const [, number] = /^#london(?:-([1-3]))?$/i.exec(hash) ?? [undefined, null]; return number === null ? undefined : LONDON[Number(number ?? 1) - 1]; };
+
 const ago = (seconds) => (seconds < 60 ? `${seconds} seconds` : `${seconds / 60} minutes`);
 /** What the bank does at 10:06, in words. */
 export function bankWords({ decision, age, reach }) {

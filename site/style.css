@@ -87,6 +87,23 @@ textarea { width: 100%; padding: 1rem; border: 1px solid var(--line); border-rad
 #reach-released { margin: 0; padding: 0 1.5rem 1.1rem; color: var(--quiet); }
 @media (max-width: 42rem) { #reach-companies { grid-template-columns: 1fr; } .company + .company { border-left: 0; border-top: 2px dashed var(--line); } .company .plain { min-height: 0; } }
 
+/* At #london: three questions and their answers, large enough for a room, and nothing else */
+#london, #london-setup, #london-foot { display: none; }
+.london { font-size: clamp(14px, min(1.25vw, 2.1vh), 26px); }
+.london body { padding: 0; font-size: 1.0625rem; }
+.london main { max-width: 72rem; }
+.london :is(header, main > section:not(#reach), footer, #cards, #reach-title, #reach-title + p, .ask:has(> #reach-moments), #reach-story, #reach-bank, #reach-released, .company button) { display: none; }
+.london #london { display: grid; grid-template-columns: repeat(3, 1fr); gap: .6rem; padding-top: 1.5rem; }
+#london a { padding: .8rem 1rem; border: 1px solid var(--line); border-radius: 3px; background: var(--sheet); font-size: 1.2rem; font-weight: 700; line-height: 1.25; text-decoration: none; }
+#london a:hover { border-color: var(--ink); }
+#london a[aria-current] { border-color: var(--ink); background: var(--ink); color: var(--paper); }
+.london #london-setup { display: block; max-width: none; margin: 1.25rem 0 0; font-size: 1.15rem; }
+.london #london-foot { display: block; max-width: none; margin: 1rem 0 1.5rem; color: var(--quiet); font-size: .9rem; }
+.london #reach-question { min-height: 5rem; }
+.london .company .stamp { font-size: 2.4rem; }
+.london .company .plain { min-height: 6rem; font-size: 1.15rem; }
+@media (max-width: 42rem) { .london { font-size: 16px; } .london #london { grid-template-columns: 1fr; } .london .company .plain { min-height: 0; } }
+
 /* The other examples */
 h3 { margin: 1.75rem 0 .4rem; font-size: 1.2rem; line-height: 1.25; }
 #example { display: grid; grid-template-columns: minmax(13rem, 1fr) 2fr; background: var(--sheet); border: 1px solid var(--line); }

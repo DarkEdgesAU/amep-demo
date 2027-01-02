@@ -40,6 +40,8 @@ At 10:04:00 the bank keeps to its rule and still pays after the approval was tak
 At 10:07 the bank says that it paid, and its receipt is missing. The receipt at 10:08 closes that question. The company's stays open until its data reaches the withdrawal, or past the payment. You can also look before the payment: the verdict is then a prediction and no evidence, as in
 [pull request 314](https://github.com/stafordtituss/amep/pull/314). Nothing that is only expected is put among the records.
 
+For a talk, add `#london` to the address. The page then shows only three questions and their answers, in large type: which company took the approval back, whether the records cover the payment, and whether the bank should have paid. `#london-1`, `#london-2` and `#london-3` open one of them, so a slide can link to it.
+
 The records are cards, beside the page or in it. An invocation is a request, and its decision and effect are the response, so a card shows them together, with every field explained. A question that the records don't answer has a card too.
 Change a record, and its card says that the signature no longer fits. `site/cards.js` makes the cards. The panel in `site/panel/` knows nothing of AMEP, and is the same as in [shared-signals-demo](https://github.com/DarkEdgesAU/shared-signals-demo).
 
